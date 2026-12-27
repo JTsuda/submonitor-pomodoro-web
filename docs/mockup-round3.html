@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>サブモニター画面案 第3回（使い捨てモック）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#cfd2d6;color:#1c1f24;line-height:1.65}
+body.bare{background:#000;overflow:hidden}
+.scr{display:block;width:240px;height:296px;border-radius:60px;overflow:hidden;font-family:"Century Gothic","Yu Gothic",sans-serif;font-weight:700}
+.scr text{white-space:pre}
+.wrap{max-width:2180px;margin:0 auto;padding:28px 28px 72px}
+h1{font-size:24px;line-height:1.35}
+.lead{margin:6px 0 16px;max-width:62em;font-size:15px}
+.bar{position:sticky;top:0;z-index:5;background:#cfd2d6;padding:10px 0 12px;display:grid;gap:8px;border-bottom:1px solid #9aa0a8}
+.row{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.grp>span:first-child{margin-right:4px;font-weight:700}
+button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid #6a7079;background:#eef0f2;color:inherit;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{background:#1c1f24;color:#fff}
+button:focus-visible{outline:3px solid #1d5fbf;outline-offset:2px}
+.clock{font-variant-numeric:tabular-nums;min-width:15em}
+.sample{border:2px dashed #1c1f24;padding:2px 10px;font-weight:700;font-size:14px;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(4,508px);justify-content:space-between;gap:44px 24px;margin-top:22px}
+@media(max-width:2160px){.cols{grid-template-columns:repeat(3,508px);justify-content:start;gap:44px 48px}.col:first-child{order:9}}
+@media(max-width:1700px){.cols{grid-template-columns:repeat(2,508px)}.col:first-child{order:0}}
+@media(max-width:1090px){.cols{grid-template-columns:508px}}
+.col h2{font-size:19px}
+.col .d{font-size:14px;margin:2px 0 12px;min-height:5em}
+.shell{background:#dcdde8;border-radius:134px;padding:5px;width:508px;box-shadow:0 1px 0 #a9abb8,0 12px 26px rgba(30,34,42,.28)}
+.bez{background:#24262d;border-radius:129px;padding:9px}
+.x2,.x2 .scr{width:480px;height:592px}
+.x2 .scr{border-radius:120px}
+.small{display:flex;gap:24px;align-items:flex-start;margin-top:16px;font-size:13px}
+.real .scr{width:121px;height:149px;border-radius:30px}
+.small dl{display:grid;grid-template-columns:7.5em 1fr;gap:2px 12px;align-self:center}
+.small dt{font-weight:700}
+.pct{margin-top:52px}
+.pct h2{font-size:19px}
+.pct p{font-size:14px;max-width:62em}
+.pct .g{display:flex;flex-wrap:wrap;gap:28px;margin-top:12px}
+.pct figure{font-size:14px}
+.pct canvas{display:block;image-rendering:pixelated;margin-bottom:6px;border-radius:8px}
+.sheet{width:1240px;padding:28px 34px 34px}
+.sheet .g{display:grid;grid-template-columns:104px repeat(4,240px);gap:16px 26px;margin-top:16px;align-items:center}
+.sheet h2{font-size:18px;line-height:1.4}
+.sheet p{font-size:12.5px;line-height:1.6}
+.sheet .rl{font-weight:700;font-size:14px;line-height:1.5}
+.sheet .hd{align-self:start}
+.sheet .note{font-size:13px;line-height:1.8}
+</style>
+</head>
+<body>
+<script>
+// 値はすべて見た目確認用のサンプル。使い捨てなので本番コードには使わない。
+const REMAIN5=130, REMAINW=38*60;               // 分。リセットまで
+const BASE={mem:58,co2:640,temp:'22.4',hum:41,u5:42,r5:REMAIN5,uw:68,rw:REMAINW,stale:0,air:true,sensor:true};
+const STATES={
+ normal:{name:'通常',d:{}},
+ co2:{name:'換気（1000ppm超）',d:{co2:1240}},
+ ahead:{name:'5時間が使いすぎ',d:{u5:88}},
+ aheadw:{name:'週間が使いすぎ',d:{uw:79,rw:98*60}},
+ limit:{name:'Claudeが上限',d:{u5:100,uw:100}},
+ stale:{name:'Claudeの値が古い',d:{stale:42}},
+ sensor:{name:'センサー未接続（故障）',d:{sensor:false}},
+ noco2:{name:'CO2計なし（元から無い）',d:{air:false}},
+ max:{name:'全部100%',d:{cpu:100,mem:100,hum:100,co2:2480,u5:100,r5:0,uw:100,rw:0}},
+ combo:{name:'換気＋使いすぎ',d:{co2:1240,u5:88,uw:79,rw:98*60}},
+};
+const THEMES={
+ light:{name:'ライト',bg:'#f1f2f4',ink:'#16181b',dim:'#575f69',use:'#16181b',tim:'#6c7a8b',tr:'#d9dde2',off:'#c6cbd1',over:'#d12a14',onOver:'#ffffff',hA:'#4a5058',hB:'#c3c8ce',focus:'#2b4fe0',brk:'#00806b',brkIn:'#cfe6e1'},
+ dark:{name:'ダーク',bg:'#101216',ink:'#e6e9ee',dim:'#a3acb8',use:'#e6e9ee',tim:'#8294aa',tr:'#2b3038',off:'#3a414b',over:'#ff5f42',onOver:'#1a0a06',hA:'#c2c9d2',hB:'#454c56',focus:'#6f8dff',brk:'#1fae8f',brkIn:'#123a35'},
+};
+const TOTAL={focus:1500,brk:300};               // 秒
+const PHASES={                                   // run: go=進行中 / hold=一時停止 / done=終了
+ focus:{name:'集中',p:{kind:'focus',left:1044,run:'go'}},
+ last5:{name:'残り5分',p:{kind:'focus',left:276,run:'go'}},
+ break:{name:'休憩',p:{kind:'brk',left:204,run:'go'}},
+ paused:{name:'一時停止',p:{kind:'focus',left:700,run:'hold'}},
+ finished:{name:'終了',p:{kind:'focus',left:0,run:'done',since:0}},
+};
+function view(s){
+  const d={...BASE,...STATES[s].d};
+  d.alert=d.air&&d.sensor&&d.co2>1000;
+  const win=(name,used,remain,total,cells,label)=>{const el=100*(total-remain)/total;return{name,used,el,cells,label,over:used>el,flag:used>=100&&el<100?'上限':used-el>=10?'使いすぎ':''}};
+  const hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+  const dh=m=>m>=1440?Math.floor(m/1440)+'日'+Math.floor(m%1440/60)+'h':hm(m);
+  d.w5=win('5時間',d.u5,d.r5,300,5,hm(d.r5));
+  d.ww=win('週間',d.uw,d.rw,10080,7,dh(d.rw));
+  if(d.stale)d.w5.flag=d.ww.flag='';   // 古い値では警告しない
+  return d;
+}
+const cpuAt=(d,t)=>{ // 1秒ごとのCPU%（サンプル）
+  if(d.cpu!=null)return d.cpu;
+  const h=x=>{const v=Math.sin(x*12.9898)*43758.5453;return v-Math.floor(v)};
+  const burst=h(Math.floor(t/6))>.66?52:0;
+  return Math.round(Math.min(100,14+h(t)*16+burst*(.6+.4*h(t+.5))));
+};
+
+/* ===== 外周の座標。u=0が上中央、時計回りに1で一周。oは画面端からの距離 ===== */
+const W=240,H=296,R=60,OREF=14;
+const SEG=(()=>{const a=(R-OREF)*Math.PI/2;
+  return [['l',120,0,1,0,60],['a',W-R,R,-90,a],['l',W,R,0,1,H-2*R],['a',W-R,H-R,0,a],['l',W-R,H,-1,0,W-2*R],['a',R,H-R,90,a],['l',0,H-R,0,-1,H-2*R],['a',R,R,180,a],['l',R,0,1,0,60]]})();
+const LEN=SEG.reduce((s,g)=>s+g[g.length-1],0);
+function at(u,o){
+  let q=u>=1?LEN*u-LEN*Math.floor(u)||LEN:u*LEN;
+  for(const g of SEG){const L=g[g.length-1];
+    if(q<=L+1e-9){
+      if(g[0]==='l'){const[,x,y,dx,dy]=g;return[x+dx*q-dy*o,y+dy*q+dx*o]}
+      const[,cx,cy,a0]=g,a=(a0+90*q/L)*Math.PI/180;return[cx+(R-o)*Math.cos(a),cy+(R-o)*Math.sin(a)];
+    }q-=L}
+  return[120,o];
+}
+// 外周に沿った帯。u0からu1、端からの距離o0からo1
+function band(u0,u1,o0,o1,attr){
+  const n=Math.max(1,Math.ceil((u1-u0)*LEN/1.5)),pt=[];
+  for(let i=0;i<=n;i++)pt.push(at(u0+(u1-u0)*i/n,o0));
+  for(let i=n;i>=0;i--)pt.push(at(u0+(u1-u0)*i/n,o1));
+  return `<path d="M${pt.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join('L')}Z" stroke-linejoin="round" ${attr}/>`;
+}
+const spoke=(u,o0,o1,w,c,attr='')=>{const[a,b]=at(u,o0),[e,f]=at(u,o1);return `<line x1="${a.toFixed(2)}" y1="${b.toFixed(2)}" x2="${e.toFixed(2)}" y2="${f.toFixed(2)}" stroke="${c}" stroke-width="${w}" ${attr}/>`};
+const box=(x,y,w,h,c,r=0,attr='')=>`<rect x="${x}" y="${y}" width="${Math.max(0,w).toFixed(2)}" height="${Math.max(0,h).toFixed(2)}" rx="${r}" fill="${c}" ${attr}/>`;
+
+/* ===== 文字。位置は自分で計算し、％だけは手描きの字形に差し替える ===== */
+const cx=document.createElement('canvas').getContext('2d');
+const FONT='"Century Gothic","Yu Gothic",sans-serif';
+const PCTW=16;                                   // 16pxのときの％の幅
+const wOf=p=>{if(p[0]==='%')return PCTW*p[1]/16;cx.font=`700 ${p[1]}px ${FONT}`;return cx.measureText(p[0]).width};
+// 輪は外径6.2・穴3、斜線は太さ1.6。輪と斜線のすき間は約1.7px
+const PCT='<circle cx="3.1" cy="-8.9" r="2.3"/><circle cx="12.9" cy="-3.1" r="2.3"/><path d="M10.4 -12L5.6 0"/>';
+const pct=(x,y,s,c)=>`<g data-pct transform="translate(${x} ${y}) scale(${s/16})" fill="none" stroke="${c}" stroke-width="1.6">${PCT}</g>`;
+const norm=parts=>typeof parts[0]==='string'?[parts]:parts;
+const widthOf=parts=>norm(parts).reduce((s,p)=>s+(p[3]||0)+wOf(p),0);
+function T(x,y,parts,c,anchor='start'){          // partsは [文字,大きさ,色?,前の空き?] の並び
+  parts=norm(parts);
+  const w=widthOf(parts);let q=anchor==='end'?x-w:anchor==='middle'?x-w/2:x,s='';
+  for(const p of parts){q+=p[3]||0;const X=Math.round(q),col=p[2]||c;
+    s+=p[0]==='%'?pct(X,y,p[1],col):`<text x="${X}" y="${y}" font-size="${p[1]}" fill="${col}">${p[0]}</text>`;
+    q+=wOf(p)}
+  return s;
+}
+const hatch=(id,a,b)=>`<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${b}"/><rect width="3" height="6" fill="${a}"/></pattern>`;
+const icoPlug=(x,y,s,c)=>`<svg x="${x}" y="${y}" width="${s*1.6}" height="${s}" viewBox="0 0 80 50" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 25h12M14 12h12v26H14zM26 19h8M26 31h8M78 25H66M66 12H56v26h10zM41 14l8 22M49 14l-8 22"/></svg>`;
+const ICON={
+  cup:{w:20,f:(x,y,c)=>`<g transform="translate(${x} ${y-14})"><path d="M0 1h14v7a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z" fill="${c}"/><path d="M14 3.5h1.8a2.6 2.6 0 0 1 0 5.2H13.5" fill="none" stroke="${c}" stroke-width="2"/></g>`},
+  hold:{w:12,f:(x,y,c)=>box(x,y-13,4,14,c)+box(x+8,y-13,4,14,c)},
+};
+const dateJ=n=>`${n.mon}月${n.day}日(${n.wd})`;
+const minsLeft=p=>Math.ceil(p.left/60);
+
+/* ===== 外周のポモドーロ ===== */
+// 集中は25個、休憩は5個。どちらも1個＝1分で、5分ごと（休憩は1分ごと）にすき間が広い
+const gapOf=N=>i=>(i%(N/5)?3:10)/2/LEN;
+function pomoRim(p,c,n,badge){
+  const N=TOTAL[p.kind]/60,g=gapOf(N),O0=5;
+  let s='';
+  if(p.run==='done'){                            // 残り時間には見えない、等間隔の10個。10秒間は1秒ごとに入れ替わる
+    const on=p.since<10,k=on?n.s:0;
+    for(let i=0;i<10;i++){const a=i/10+4/LEN,b=(i+1)/10-4/LEN;
+      s+=(i+k)%2?band(a,b,9,12,`fill="${c.track}"`):band(a,b,O0,on?20:16,`fill="${c.main}" data-rim="done"`)}
+    return s;
+  }
+  const el=TOTAL[p.kind]-p.left,cur=Math.min(N-1,Math.floor(el/60)),last=p.left<=TOTAL[p.kind]/5,O1=last?20:16;
+  for(let i=0;i<N;i++){
+    const a=i/N+g(i),b=(i+1)/N-g(i+1);
+    let tip=i<cur?b:i>cur?a:a+(b-a)*(el-cur*60)/60;
+    if(i===cur&&p.left>0)tip=Math.min(tip,b-2/LEN);
+    if(tip>a+1/LEN)s+=band(a,tip,9.5,11.5,`fill="${c.track}"`);
+    if(tip>=b||(badge&&i===cur&&(b-tip)*LEN<20))continue;   // 札の陰で切れ端になる分は描かない
+    const m=`data-rim="${i}" data-u0="${tip}" data-u1="${b}"`,hollow=p.kind==='brk'&&(b-tip)*LEN>8;
+    if(p.run==='hold'){                          // 斜線は外周に沿って傾きをそろえる
+      for(let x=tip-6/LEN;x<b;x+=6/LEN){const f=(z,o)=>at(Math.max(tip,Math.min(b,x+z/LEN)),o).map(v=>v.toFixed(2)).join(' ');
+        s+=`<path d="M${f(6,O0)}L${f(8.6,O0)}L${f(2.6,O1)}L${f(0,O1)}Z" fill="${c.main}"/>`}
+      s+=band(tip+.7/LEN,b-.7/LEN,O0+.7,O1-.7,`fill="none" stroke="${c.main}" stroke-width="1.4" ${m}`);
+    }
+    else if(hollow)s+=band(tip+1.5/LEN,b-1.5/LEN,O0+1.5,O1-1.5,`fill="${c.inner}" stroke="${c.main}" stroke-width="3" ${m}`);
+    else s+=band(tip,b,O0,O1,`fill="${c.main}" ${m}`);
+  }
+  return s;
+}
+function tipU(p){const N=TOTAL[p.kind]/60,el=TOTAL[p.kind]-p.left,cur=Math.min(N-1,Math.floor(el/60)),g=gapOf(N),a=cur/N+g(cur),b=(cur+1)/N-g(cur+1);return a+(b-a)*(el-cur*60)/60}
+
+let uid=0;
+/* ===== E案の画面。vはp0からp3、pはポモドーロの状態（p0では使わない） ===== */
+function E(v,d,n,p,th){
+  const t=THEMES[th],{bg,ink,dim,use,tim,over,tr}=t,h1id='h'+(++uid);
+  let s=`<defs>${hatch(h1id,t.hA,t.hB)}</defs>`;
+  const kindCol=v==='p0'?ink:p.kind==='brk'?t.brk:t.focus;
+  // 換気のあいだ、外周は色を引っ込めて長さだけ残す。画面で色がつくのは赤い帯だけになる
+  const main=d.alert||p.run==='hold'?dim:kindCol,rc={main,inner:d.alert?tr:t.brkIn,track:t.off};
+  if(v==='p0'){
+    for(let i=0;i<60;i++){const big=i%5===0,on=i<=n.s,head=i===n.s;
+      s+=spoke(i/60,5,head?21:big?17:13,head?6:4,on?ink:t.off,on?'data-m="sec"':'')}
+  }else s+=pomoRim(p,rc,n,v==='p3');
+
+  // 上の1行
+  const slot=(ico,parts)=>{const I=ico&&ICON[ico],iw=I?I.w+6:0,x=Math.round(120-(iw+widthOf(parts))/2),y=v==='p2'&&p.run!=='done'?45:42;
+    s+=(I?I.f(x,y,main):'')+T(x+iw,y,parts,ink)};
+  if(v==='p0')slot('',[dateJ(n),16,dim]);
+  else if(p.run==='done')slot(p.kind==='brk'?'cup':'',[p.kind==='brk'?'休憩おわり':'集中おわり',18]);
+  else if(v==='p2')slot(p.run==='hold'?'hold':p.kind==='brk'?'cup':'',[['あと',16,dim],[String(minsLeft(p)),27,d.alert?ink:main,3],['分',16,dim,2]]);
+  else if(p.run==='hold')slot('hold',['一時停止',16]);
+  else if(p.kind==='brk')slot('cup',['休憩',17]);
+  else slot('',[dateJ(n),16,dim]);
+
+  // 時計。：は偶数秒だけ表示。数字の位置は変えない
+  const clk=[n.h,':',n.m];cx.font=`400 56px ${FONT}`;
+  const cw=clk.map(q=>cx.measureText(q).width);let q=Math.round(120-(cw[0]+cw[1]+cw[2])/2);
+  clk.forEach((c,i)=>{if(i!==1||n.s%2===0)s+=`<text x="${Math.round(q)}" y="91" font-size="56" fill="${ink}" style="font-weight:400" stroke="${ink}" stroke-width="1.2" data-clk="${i}">${c}</text>`;q+=cw[i]});
+
+  const X=v==='p3'?29:27,BW=240-2*X;             // p3は数字の札が外周を回るので、中身を2pxずつ狭める
+  const h1=d.air?11:16,h2=d.air?6:9,y2=6+h1+3;
+  const pair=(w,y,k)=>{
+    const f=BW*w.used/100,e=BW*w.el/100;
+    s+=T(X,y,w.flag==='上限'?[[w.name,16,dim],['上限',21,over,5]]:[[w.name,16,dim],[String(w.used),22,w.flag?over:ink,5],['%',16,w.flag?over:ink,w.used>99?2:1],...(w.flag?[['!',22,over,2]]:[])],ink);
+    s+=T(X+BW,y,d.stale?[d.stale+'分前'+(w.used>99?'':'の値'),16]:[['あと',16,dim],[w.label,16,ink,1]],ink,'end');
+    s+=box(X,y+6,BW,h1,tr)+box(X,y+6,Math.min(f,e),h1,d.stale?`url(#${h1id})`:use,0,`data-m="use${k}"`);
+    if(w.over)s+=box(X+e,y+6,f-e,h1,d.stale?`url(#${h1id})`:over,0,`data-m="over${k}"`);
+    for(let i=0;i<w.cells;i++){const a=BW*i/w.cells+(i?1:0),b=BW*(i+1)/w.cells-(i<w.cells-1?1:0);
+      s+=box(X+a,y+y2,b-a,h2,tr);if(e>a)s+=box(X+a,y+y2,Math.min(b,e)-a,h2,tim)}
+  };
+  pair(d.w5,d.air?118:121,'5');pair(d.ww,d.air?168:182,'w');
+  const pad=v==='p3'?0:3;
+  if(!d.air);
+  else if(d.alert)s+=box(X-pad,202,BW+2*pad,34,over,5)+T(X+7,228,['換気',25],t.onOver)+T(X+BW-5,228,[[String(d.co2),25],['ppm',16,null,3]],t.onOver,'end');
+  else if(!d.sensor)s+=icoPlug(X,209,20,over)+T(X+BW,225,['センサー未接続',17],ink,'end');
+  else s+=T(X,226,[['CO2',16,dim],[String(d.co2),d.co2>999?21:24,ink,4]],ink)+T(X+BW,226,[[d.temp,18],['℃',16,dim],[String(d.hum),d.hum>99?16:18,ink,d.hum>99?4:6],['%',16,dim,1]],ink,'end');
+  const fs=n.cpu>99&&d.mem>99?16:18;             // 両方100%のときだけ数字を小さくして角に収める
+  s+=T(120,d.air?253:246,[['CPU',16,dim],[String(n.cpu),fs,ink,fs<18?2:4],['%',16,dim,n.cpu>99?2:1],['メモリ',16,dim,fs<18?4:n.cpu>99?7:9],[String(d.mem),fs,ink,fs<18?1:3],['%',16,dim,d.mem>99?2:1]],ink,'middle');
+
+  // p3: バーの先端に乗る数字
+  if(v==='p3'&&p.run!=='done'){
+    const m=String(minsLeft(p)),one=m.length<2,bw=22,bh=one?24:20,[bx,by]=at(tipU(p),15).map(Math.round),br=p.kind==='brk';
+    s+=box(bx-bw/2-2,by-bh/2-2,bw+4,bh+4,bg,7);
+    s+=br?`<rect x="${bx-bw/2+1.25}" y="${by-bh/2+1.25}" width="${bw-2.5}" height="${bh-2.5}" rx="4.5" fill="${bg}" stroke="${main}" stroke-width="2.5" data-tip="${m}"/>`:box(bx-bw/2,by-bh/2,bw,bh,main,5,`data-tip="${m}"`);
+    s+=`<text x="${bx}" y="${by+(one?7:6)}" font-size="${one?20:16}" text-anchor="middle" fill="${br?ink:bg}" ${one?'':'letter-spacing="-.6" dx="-.3"'} data-tiptext>${m}</text>`;
+  }
+  return `<svg class="scr" viewBox="0 0 240 296" role="img" aria-label="${VIEWS[v].name}の画面"><rect width="240" height="296" fill="${bg}"/>${s}</svg>`;
+}
+
+const VIEWS={
+ p0:{name:'P0　秒の縁',desc:'ポモドーロを使っていないときの画面です。前回のE案の％を描き直し、：を1秒ごとに点けたり消したりします。外周は秒で、60本の目盛りが1秒に1本ずつ埋まります。',short:'ポモドーロなし。外周＝秒。％を描き直し、：は1秒ごとに点滅。',
+    keys:[['残りの分数','ポモドーロなし'],['換気の警告中','温度と湿度を隠します'],['ほかの状態','前回のE案と同じ']]},
+ p1:{name:'P1　減るバーだけ',desc:'外周が残り時間のバーです。集中は25個、休憩は5個で、1個が1分。真上から時計回りに消えていきます。5分ごとにすき間が広いので、数字なしでも残りを数えられます。',short:'外周＝残り時間。1個＝1分、時計回りに減る。数字は出さない。',
+    keys:[['残りの分数','出しません。5分のかたまりで読みます'],['隠れるもの','休憩中だけ日付'],['秒','：の点滅と、先頭の1個が1分かけて縮む動きで分かります'],['残り5分','残ったバーが太くなります']]},
+ p2:{name:'P2　日付の場所に分数',desc:'外周はP1と同じです。ポモドーロのあいだは、日付の場所に「あと18分」と出ます。数字はいつも同じ場所にあり、時計とClaudeの表示は動きません。',short:'P1の外周＋日付の場所に「あと何分」。ポモドーロ中は日付なし。',
+    keys:[['残りの分数','上の中央に大きく固定'],['隠れるもの','ポモドーロ中ずっと日付'],['秒','P1と同じ'],['残り5分','残ったバーが太くなります']]},
+ p3:{name:'P3　先端に乗る数字',desc:'残りの分数が、バーの先端に乗って外周を一周します。減っていく場所と数字が同じところにあります。日付も残ります。',short:'残りの分数がバーの先端に乗って一周。日付も残る。',
+    keys:[['残りの分数','バーの先端。1分ごとに場所が動きます'],['隠れるもの','休憩中だけ日付'],['ほかの違い','中身の幅が左右2pxずつ狭くなります'],['残り5分','数字とバーが大きくなります']]},
+};
+
+const q=new URLSearchParams(location.search);
+function now(d){
+  const t=new Date();
+  if(q.get('t')){const[h,m,s]=q.get('t').split(':').map(Number);t.setFullYear(2026,11,28);t.setHours(h,m,s||0,0)}
+  const p2=x=>String(x).padStart(2,'0'),sec=Math.floor(t/1000)-t.getTimezoneOffset()*60;
+  return{h:p2(t.getHours()),m:p2(t.getMinutes()),s:t.getSeconds(),mon:t.getMonth()+1,day:t.getDate(),wd:'日月火水木金土'[t.getDay()],cpu:cpuAt(d,sec)};
+}
+const render=(v,s,th,p)=>{const d=view(s);return E(v,d,now(d),p,th)};
+
+/* ===== 進み方。早送りするのはポモドーロだけで、時計と：は実時間のまま ===== */
+let st=STATES[q.get('state')]?q.get('state'):'normal',th=THEMES[q.get('theme')]?q.get('theme'):'light',ph=PHASES[q.get('phase')]?q.get('phase'):'focus',speed=+q.get('speed')||1;
+let P={...PHASES[ph].p};
+if(q.has('kind'))P.kind=q.get('kind');           // 確認用: kind=brk&phase=paused など
+if(q.has('left'))P.left=+q.get('left');
+if(q.has('since'))P.since=+q.get('since');
+function step(dt){
+  if(P.run==='go'){P.left-=dt*speed;if(P.left<=0)P={kind:P.kind,left:0,run:'done',since:0}}
+  else if(P.run==='done'){P.since+=dt;
+    if(speed>1&&P.since>=4){const k=P.kind==='focus'?'brk':'focus';P={kind:k,left:TOTAL[k],run:'go'}}}
+}
+function loop(draw){
+  draw();if(q.get('t'))return;
+  let t0=performance.now(),sec=Math.floor(Date.now()/1000);
+  setInterval(()=>{const t=performance.now();step((t-t0)/1000);t0=t;
+    const s=Math.floor(Date.now()/1000);if(speed>1||s!==sec){sec=s;draw()}},100);
+}
+
+if(q.get('bare')){
+  document.body.className='bare';
+  const v=VIEWS[q.get('view')]?q.get('view'):'p0';
+  loop(()=>document.body.innerHTML=render(v,st,th,P));
+}else if(q.get('sheet')){
+  const row=(l,s,t,k,p0)=>`<div class="rl">${l}</div>`+['p0','p1','p2','p3'].map(v=>v==='p0'&&p0!=null?`<div class="note">${p0}</div>`:render(v,s,t,PHASES[k].p)).join('');
+  document.body.innerHTML=`<div class="sheet"><h1>サブモニター画面案　第3回 <span class="sample">値はすべてサンプル</span></h1><div class="g"><span></span>`+
+    Object.values(VIEWS).map(v=>`<div class="hd"><h2>${v.name}</h2><p>${v.short}</p></div>`).join('')+
+    row('集中<br>あと17分24秒<br>ライト','normal','light','focus')+row('集中<br>あと17分24秒<br>ダーク','normal','dark','focus')+
+    row('休憩<br>あと3分24秒<br>ライト','normal','light','break','休憩は、中が抜けた長いバーが5個。1個が1分です。<br>カップの印も出ます。')+row('休憩<br>あと3分24秒<br>ダーク','normal','dark','break','')+
+    row('集中＋換気<br>ライト','co2','light','focus')+row('集中＋換気<br>ダーク','co2','dark','focus')+
+    row('残り5分<br>ライト','normal','light','last5','残ったバーが太くなります。')+row('一時停止<br>ダーク','normal','dark','paused','斜線は「止まっている」の印です。')+
+    row('終了<br>ライト','normal','light','finished','等間隔の10個が、10秒間だけ1秒ごとに入れ替わります。')+'</div></div>';
+}else{
+  const btn=(o,k)=>Object.entries(o).map(([i,v])=>`<button data-${k}="${i}">${v.name}</button>`).join('');
+  document.body.innerHTML=`<div class="wrap"><h1>サブモニター画面案　第3回</h1>
+   <p class="lead">E案をもとにした4つです。集中25分、休憩5分で作っています。換気の警告が出ているあいだは、外周の色を消して長さだけ残すので、画面で色がつくのは赤い帯だけになります。Claudeのバーは前回と同じで、太い線が使用量、細い線が経過した時間です。</p>
+   <div class="bar">
+    <div class="row"><div class="grp"><span>テーマ</span>${btn(THEMES,'th')}</div><div class="grp"><span>ポモドーロ</span>${btn(PHASES,'ph')}</div>
+     <div class="grp"><span>速さ</span><button data-sp="1">実時間</button><button data-sp="10">10倍</button><button data-sp="60">60倍</button><button data-demo="1">最初から通しで見る（約40秒）</button></div><span class="grp clock" id="left"></span></div>
+    <div class="row"><div class="grp"><span>状態</span>${btn(STATES,'st')}</div><span class="sample">値はすべてサンプル</span></div></div>
+   <div class="cols">${Object.entries(VIEWS).map(([k,v])=>`<section class="col"><h2>${v.name}</h2><p class="d">${v.desc}</p><div class="shell"><div class="bez"><div class="x2" data-v="${k}"></div></div></div>
+     <div class="small"><div class="real" data-v="${k}"></div><dl><dt>左の小画面</dt><dd>ほぼ実寸（表示倍率100%のとき）</dd>${v.keys.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div></section>`).join('')}</div>
+   <section class="pct"><h2>％の描き直し</h2><p>実機と同じ1倍で描いたものを、点が見えるように10倍に拡大しています。</p><div class="g"></div></section></div>`;
+  const draw=()=>{
+    document.querySelectorAll('[data-v]').forEach(e=>e.innerHTML=render(e.dataset.v,st,th,P));
+    const set=(k,v)=>document.querySelectorAll(`button[data-${k}]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset[k]===String(v)));
+    set('th',th);set('st',st);set('ph',ph);set('sp',speed);
+    const L=Math.ceil(P.left),k=P.kind==='brk'?'休憩':'集中';
+    document.getElementById('left').textContent=P.run==='done'?`${k}　終了`:`${k}　残り${Math.floor(L/60)}分${String(L%60).padStart(2,'0')}秒${P.run==='hold'?'（停止中）':''}`;
+  };
+  document.querySelector('.bar').onclick=e=>{const b=e.target.dataset;
+    if(b.th)th=b.th;else if(b.st)st=b.st;else if(b.sp)speed=+b.sp;
+    else if(b.ph){ph=b.ph;P={...PHASES[ph].p}}
+    else if(b.demo){speed=60;ph='';P={kind:'focus',left:TOTAL.focus,run:'go'}}
+    else return;
+    history.replaceState(null,'',`?theme=${th}&state=${st}${ph?'&phase='+ph:''}`);draw()};
+  // ％の見本
+  const g=document.querySelector('.pct .g');
+  for(const[l,k,old]of[['前回（つながる）','light',1],['今回','light',0],['今回・ダーク','dark',0]]){
+    const f=document.createElement('figure'),c=document.createElement('canvas'),x=c.getContext('2d'),t=THEMES[k];c.width=44;c.height=20;c.style.width='440px';
+    x.fillStyle=t.bg;x.fillRect(0,0,44,20);x.fillStyle=t.ink;x.font=`700 18px ${FONT}`;x.fillText('58',3,16);
+    const px=3+Math.round(x.measureText('58').width)+1;
+    if(old){x.font=`700 16px ${FONT}`;x.fillText('%',px,16)}
+    else{x.translate(px,16);x.strokeStyle=t.ink;x.lineWidth=1.6;for(const[a,b]of[[3.1,-8.9],[12.9,-3.1]]){x.beginPath();x.arc(a,b,2.3,0,7);x.stroke()}x.beginPath();x.moveTo(10.4,-12);x.lineTo(5.6,0);x.stroke()}
+    f.append(c,l);g.append(f)}
+  loop(draw);
+}
+</script>
+</body>
+</html>

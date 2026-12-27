@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>サブモニター画面案 第5回（時計とポモドーロだけ、使い捨てモック）</title>
+<style>
+@font-face{font-family:Questrial;src:url(../fonts/Questrial-Regular.ttf)}
+@font-face{font-family:NotoJP;font-weight:700;src:url(../fonts/NotoSansJP-Bold-subset.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"BIZ UDPGothic","Yu Gothic UI",sans-serif;background:#cfd2d6;color:#1c1f24;line-height:1.65}
+body.bare{background:#000;overflow:hidden}
+.scr{display:block;width:240px;height:296px;border-radius:60px;overflow:hidden}
+.wrap{max-width:1660px;margin:0 auto;padding:28px 28px 72px}
+h1{font-size:24px;line-height:1.35}
+h2{font-size:19px;line-height:1.4}
+.lead{margin:6px 0 16px;max-width:62em;font-size:15px}
+.bar{position:sticky;top:0;z-index:5;background:#cfd2d6;padding:10px 0 12px;display:flex;flex-wrap:wrap;gap:8px 28px;border-bottom:1px solid #9aa0a8}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.grp>span:first-child{margin-right:4px;font-weight:700}
+button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid #6a7079;background:#eef0f2;color:inherit;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{background:#1c1f24;color:#fff}
+button:focus-visible{outline:3px solid #1d5fbf;outline-offset:2px}
+.cols{display:flex;flex-wrap:wrap;gap:44px 32px;margin-top:22px}
+.col{width:508px}
+.col .d{font-size:14px;margin:2px 0 10px;min-height:6.6em}
+.pick{background:#1c1f24;color:#fff;font-size:13px;padding:2px 9px;border-radius:4px;margin-left:8px;vertical-align:2px}
+.shell{background:#dcdde8;border-radius:134px;padding:5px;box-shadow:0 12px 26px rgba(30,34,42,.28)}
+.bez{background:#24262d;border-radius:129px;padding:9px}
+.x2 .scr{width:480px;height:592px;border-radius:120px}
+.small{display:flex;gap:24px;align-items:center;margin-top:16px;font-size:13px}
+.real .scr{width:121px;height:149px;border-radius:30px}
+.m{display:grid;grid-template-columns:72px repeat(7,180px);gap:14px 18px;align-items:center;font-size:13px;overflow-x:auto;margin-top:14px}
+.m .scr{width:180px;height:222px;border-radius:45px}
+</style>
+</head>
+<body>
+<script>
+// 見た目を決めるための使い捨て。本番コードには使わない。
+const THEMES={
+ light:{name:'ライト',bg:'#f1f2f4',ink:'#16181b',dim:'#575f69',off:'#c6cbd1',over:'#d12a14',cup:'#00806b',line:'#b3b9c1'},
+ dark:{name:'ダーク',bg:'#101216',ink:'#e6e9ee',dim:'#a3acb8',off:'#3a414b',over:'#ff5f42',cup:'#1fae8f',line:'#444b55',focus:'#6f8dff',brk:'#1fae8f',brkIn:'#123a35'},
+};
+const RIM=['#006ebb','#006ebb','#009e41','#d1db00','#dd552f'];   // A1。真上から時計回りに2/5、3/5、4/5で変わる
+const TOTAL={focus:1500,brk:300};
+const PHASES={
+ idle:{name:'使っていない',kind:'focus',left:0,run:'idle'},
+ focus:{name:'集中 あと18分',kind:'focus',left:1044,run:'go'},
+ last5:{name:'残り5分',kind:'focus',left:276,run:'go'},
+ break:{name:'休憩',kind:'brk',left:204,run:'go'},
+ paused:{name:'一時停止',kind:'focus',left:700,run:'hold'},
+ finished:{name:'終了',kind:'focus',left:0,run:'done',since:0},
+};
+const LINKS={on:{name:'つながっている'},cut:{name:'切断'}};
+const VIEWS={
+ a:{name:'A　横一行',pick:1,desc:'今までと同じ「14:05」の並びを、横幅いっぱいまで広げます。数字は56pxから76pxになります。ひと目で時刻と読める形ですが、幅で頭打ちになり、上下が空きます。'},
+ b:{name:'B　二段',desc:'時と分を上下に重ねます。数字は114pxで、今までの約2倍です。空いた場所をいちばん使います。日付と「あと18分」は今までどおり上の1行です。「:」は横に並ぶ2つの点になります。'},
+ c:{name:'C　ポモドーロ中は残りが主役',desc:'使っていないときはAと同じです。動かすと時計は上で小さく（44px）なり、残りの分数が大きく（118px）出ます。残りは遠くからも読めますが、時刻は今までより小さくなります。「日付の場所にあと18分」という決定とは変わります。'},
+};
+/* ===== 外周の座標（第4回と同じ） ===== */
+const W=240,H=296,R=60,SEG=(()=>{const a=46*Math.PI/2;
+  return [['l',120,0,1,0,60],['a',W-R,R,-90,a],['l',W,R,0,1,H-2*R],['a',W-R,H-R,0,a],['l',W-R,H,-1,0,W-2*R],['a',R,H-R,90,a],['l',0,H-R,0,-1,H-2*R],['a',R,R,180,a],['l',R,0,1,0,60]]})();
+const LEN=SEG.reduce((s,g)=>s+g[g.length-1],0);
+function at(u,o){let q=u>=1?LEN*u-LEN*Math.floor(u)||LEN:u*LEN;
+  for(const g of SEG){const L=g[g.length-1];
+    if(q<=L+1e-9){
+      if(g[0]==='l'){const[,x,y,dx,dy]=g;return[x+dx*q-dy*o,y+dy*q+dx*o]}
+      const[,cx,cy,a0]=g,a=(a0+90*q/L)*Math.PI/180;return[cx+(R-o)*Math.cos(a),cy+(R-o)*Math.sin(a)]}
+    q-=L}
+  return[120,o]}
+function band(u0,u1,o0,o1,attr){const n=Math.max(1,Math.ceil((u1-u0)*LEN/1.5)),p=[];
+  for(let i=0;i<=n;i++)p.push(at(u0+(u1-u0)*i/n,o0));
+  for(let i=n;i>=0;i--)p.push(at(u0+(u1-u0)*i/n,o1));
+  return `<path d="M${p.map(v=>v[0].toFixed(2)+' '+v[1].toFixed(2)).join('L')}Z" ${attr}/>`}
+const spoke=(u,o0,o1,w,c)=>{const[a,b]=at(u,o0),[e,f]=at(u,o1);return `<line x1="${a.toFixed(2)}" y1="${b.toFixed(2)}" x2="${e.toFixed(2)}" y2="${f.toFixed(2)}" stroke="${c}" stroke-width="${w}"/>`};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const mix=(a,b,k)=>{a=rgb(a);b=rgb(b);return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k))})`};
+const rimCol=(t,th,kind,u)=>th==='light'?RIM[Math.floor(Math.min(.9999,u)*5)]:t[kind];
+function rim(p,n,th){const t=THEMES[th];let s='';
+  if(p.run==='idle'){for(let i=0;i<60;i++){const big=i%5===0,head=i===n.s;s+=spoke(i/60,5,head?21:big?17:13,head?6:4,i<=n.s?t.ink:t.off)}return s}
+  if(p.run==='done'){const on=p.since<10,k=on?n.s:0;
+    for(let i=0;i<10;i++){const a=i/10+4/LEN,b=(i+1)/10-4/LEN;s+=(i+k)%2?band(a,b,9,12,`fill="${t.off}"`):band(a,b,5,on?20:16,`fill="${rimCol(t,th,p.kind,(i+.5)/10)}"`)}return s}
+  const N=TOTAL[p.kind]/60,g=i=>(i%(N/5)?3:10)/2/LEN,el=TOTAL[p.kind]-p.left,cur=Math.min(N-1,Math.floor(el/60)),O0=5,O1=p.left<=TOTAL[p.kind]/5?20:16;
+  for(let i=0;i<N;i++){const a=i/N+g(i),b=(i+1)/N-g(i+1);
+    let tip=i<cur?b:i>cur?a:Math.min(b-2/LEN,a+(b-a)*(el-cur*60)/60);
+    if(tip>a+1/LEN)s+=band(a,tip,9.5,11.5,`fill="${t.off}"`);
+    if(tip>=b)continue;
+    if(p.run==='hold'){
+      for(let x=tip-6/LEN;x<b;x+=6/LEN){const f=(z,o)=>at(Math.max(tip,Math.min(b,x+z/LEN)),o).map(v=>v.toFixed(2)).join(' ');s+=`<path d="M${f(6,O0)}L${f(8.6,O0)}L${f(2.6,O1)}L${f(0,O1)}Z" fill="${t.dim}"/>`}
+      s+=band(tip+.7/LEN,b-.7/LEN,O0+.7,O1-.7,`fill="none" stroke="${t.dim}" stroke-width="1.4"`);continue}
+    const c=rimCol(t,th,p.kind,(i+.5)/N);s+=band(tip,b,O0,O1,`fill="${c}"`);
+    if(p.kind==='brk'&&(b-tip)*LEN>8)s+=band(tip+3/LEN,b-3/LEN,O0+3,O1-3,`fill="${th==='light'?mix(c,t.bg,.8):t.brkIn}"`)}
+  return s}
+function deadRim(p,c){let s='';
+  if(p.run==='idle'||p.run==='done'){for(let i=0;i<60;i++)s+=spoke(i/60,5,12,3,c);return s}
+  const N=TOTAL[p.kind]/60,g=i=>(i%(N/5)?3:10)/2/LEN,el=TOTAL[p.kind]-p.left,cur=Math.min(N-1,Math.floor(el/60));
+  for(let i=cur;i<N;i++){const a=i/N+g(i),b=(i+1)/N-g(i+1),tip=i===cur?Math.min(a+(b-a)*(el-cur*60)/60,b-3/LEN):a;s+=band(tip+.75/LEN,b-.75/LEN,5.75,15.25,`fill="none" stroke="${c}" stroke-width="1.5"`)}
+  return s}
+
+/* ===== 文字。数字はQuestrial（幅0.55em）、日本語はNoto Sans JP ===== */
+const DW=.55,CW=.203,JP='NotoJP,sans-serif';
+const num=(x,y,s,str,c)=>`<text x="${x.toFixed(1)}" y="${y}" font-size="${s}" fill="${c}" stroke="${c}" stroke-width="${(s*.02).toFixed(2)}" font-family="Questrial">${str}</text>`;
+const cx=document.createElement('canvas').getContext('2d');
+const jpW=(s,str)=>{cx.font=`700 ${s}px ${JP}`;return cx.measureText(str).width};
+const jp=(x,y,s,str,c)=>`<text x="${x.toFixed(1)}" y="${y}" font-size="${s}" fill="${c}" font-weight="700" font-family="${JP}">${str}</text>`;
+const jpC=(y,s,str,c)=>jp(120-jpW(s,str)/2,y,s,str,c);
+const ICON={cup:{w:20,f:(x,y,c)=>`<g transform="translate(${x} ${y-14})"><path d="M0 1h14v7a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z" fill="${c}"/><path d="M14 3.5h1.8a2.6 2.6 0 0 1 0 5.2H13.5" fill="none" stroke="${c}" stroke-width="2"/></g>`},
+ hold:{w:12,f:(x,y,c)=>`<path d="M${x} ${y-13}h4v14h-4zM${x+8} ${y-13}h4v14h-4z" fill="${c}"/>`}};
+const iconOf=p=>p.run==='hold'?'hold':p.kind==='brk'?'cup':'';
+// 「あと18分」の1行。ns=数字の大きさ、js=日本語の大きさ
+function remain(p,t,th,y,ns,js){
+  const I=ICON[iconOf(p)],iw=I?I.w+6:0,m=String(Math.ceil(p.left/60)),c1=jpW(js,'あと'),nw=m.length*ns*DW,w=iw+c1+4+nw+3+jpW(js,'分');
+  let x=120-w/2,s=I?I.f(x,y,p.run==='hold'?t.dim:t.cup):'';x+=iw;
+  s+=jp(x,y,js,'あと',t.dim);x+=c1+4;s+=num(x,y,ns,m,th==='light'?t.ink:p.run==='hold'?t.dim:t[p.kind]);x+=nw+3;
+  return s+jp(x,y,js,'分',t.dim)}
+const date=n=>`${n.mon}月${n.day}日(${n.wd})`;
+const endText=p=>(p.kind==='brk'?'休憩':'集中')+'おわり';
+function line(n,y,s,c,colon){const w=(4*DW+CW)*s,x=120-w/2;
+  return num(x,y,s,n.h,c)+(colon?num(x+2*DW*s,y,s,':',c):'')+num(x+(2*DW+CW)*s,y,s,n.m,c)}
+
+const draw={
+ a(n,p,t,th,cut){
+  const colon=cut||n.s%2===0;let s=line(n,178,76,t.ink,colon);
+  if(cut)return s+jpC(108,18,date(n),t.dim)+jpC(222,28,'切断',t.over);
+  if(p.run==='idle')return s+jpC(106,20,date(n),t.dim);
+  if(p.run==='done')return s+jpC(106,24,endText(p),t.ink);
+  return s+remain(p,t,th,106,40,20)},
+ b(n,p,t,th,cut){
+  const S=114,w=2*DW*S,x=cut?120-(w+7+23)/2:120-w/2,colon=cut||n.s%2===0;
+  let s=num(x,154,S,n.h,t.ink)+num(x,254,S,n.m,t.ink);
+  if(colon)s+=`<circle cx="${x+w/2-17}" cy="166" r="4" fill="${t.ink}"/><circle cx="${x+w/2+17}" cy="166" r="4" fill="${t.ink}"/>`;
+  if(cut)return s+jpC(50,16,date(n),t.dim)+jp(x+w+7,158,23,'切',t.over)+jp(x+w+7,184,23,'断',t.over);
+  if(p.run==='idle')return s+jpC(50,17,date(n),t.dim);
+  if(p.run==='done')return s+jpC(52,20,endText(p),t.ink);
+  return s+remain(p,t,th,58,30,17)},
+ c(n,p,t,th,cut){
+  if(cut||p.run==='idle'||p.run==='done')return draw.a(n,p,t,th,cut);
+  const S=118,m=String(Math.ceil(p.left/60)),w=m.length*DW*S,I=ICON[iconOf(p)],iw=I?I.w+6:0,lw=iw+jpW(18,'あと');
+  let s=line(n,88,44,t.ink,n.s%2===0),x=120-lw/2;
+  if(I)s+=I.f(x,126,p.run==='hold'?t.dim:t.cup);
+  return s+jp(x+iw,126,18,'あと',t.dim)+num(112-w/2,222,S,m,th==='light'?t.ink:p.run==='hold'?t.dim:t[p.kind])+jp(112+w/2+4,222,20,'分',t.dim)},
+};
+function screen(v,n,p,th,cut){const t=THEMES[th];
+  return `<svg class="scr" viewBox="0 0 240 296" role="img" aria-label="画面の見本"><rect width="240" height="296" fill="${t.bg}"/>${cut?deadRim(p,t.line):rim(p,n,th)}${draw[v](n,p,t,th,cut)}</svg>`}
+
+const q=new URLSearchParams(location.search),pickQ=(k,o,z)=>o[q.get(k)]?q.get(k):z;
+function now(ts=q.get('t')){const t=new Date();if(ts){const[h,m,s]=ts.split(':').map(Number);t.setFullYear(2026,11,28);t.setHours(h,m,s||0,0)}
+  const p2=x=>String(x).padStart(2,'0');return{h:p2(t.getHours()),m:p2(t.getMinutes()),s:t.getSeconds(),mon:t.getMonth()+1,day:t.getDate(),wd:'日月火水木金土'[t.getDay()]}}
+let th=pickQ('theme',THEMES,'light'),ph=pickQ('phase',PHASES,'focus'),ln=pickQ('link',LINKS,'on'),speed=1,P={...PHASES[ph]};
+function step(dt){
+  if(P.run==='go'){P.left-=dt*speed;if(P.left<=0)P={kind:P.kind,left:0,run:'done',since:0}}
+  else if(P.run==='done')P.since+=dt}
+function loop(f){f();if(q.get('t'))return;let t0=performance.now();setInterval(()=>{const t=performance.now();step((t-t0)/1000);t0=t;f()},200)}
+
+const matrix=()=>`<div class="m"><span></span>${['使っていない','集中','残り5分','休憩','一時停止','終了','切断'].map(x=>`<b>${x}</b>`).join('')}`+
+  Object.keys(VIEWS).flatMap(v=>Object.keys(THEMES).map(k=>`<b>${v.toUpperCase()} ${THEMES[k].name}</b>`+['idle','focus','last5','break','paused','finished'].map(x=>screen(v,now('14:05:30'),PHASES[x],k)).join('')+screen(v,now('20:08:01'),PHASES.focus,k,true))).join('')+'</div>';
+
+Promise.all([document.fonts.load('20px Questrial','0'),document.fonts.load('700 20px NotoJP','あ')]).then(()=>{
+  if(q.has('view')){document.body.className='bare';const v=pickQ('view',VIEWS,'a');loop(()=>document.body.innerHTML=screen(v,now(),P,th,ln==='cut'));return}
+  if(q.has('sheet')){document.body.innerHTML=`<div style="padding:20px">${matrix()}</div>`;return}
+  const btn=(o,k)=>Object.entries(o).map(([i,v])=>`<button data-${k}="${i}">${v.name}</button>`).join('');
+  document.body.innerHTML=`<div class="wrap"><h1>サブモニター画面案　第5回：時計とポモドーロだけ</h1>
+   <p class="lead">決めるのは、空いた場所の使い方です。外周の形と色、「:」の点滅、ダークの色、切断の出し方は第4回までの決定のままです。文字は、同梱できるQuestrialとNoto Sans JPで描いています。</p>
+   <div class="bar"><div class="grp"><span>テーマ</span>${btn(THEMES,'th')}</div><div class="grp"><span>ポモドーロ</span>${btn(PHASES,'ph')}</div><div class="grp"><span>接続</span>${btn(LINKS,'ln')}</div><div class="grp"><span>速さ</span><button data-sp="1">実時間</button><button data-sp="60">60倍</button></div></div>
+   <div class="cols">${Object.entries(VIEWS).map(([k,v])=>`<section class="col"><h2>${v.name}${v.pick?'<span class="pick">決定</span>':''}</h2><p class="d">${v.desc}</p><div class="shell"><div class="bez"><div class="x2" data-v="${k}"></div></div></div><div class="small"><div class="real" data-v="${k}"></div><p>ほぼ実寸です（表示倍率100%のとき）。</p></div></section>`).join('')}</div>
+   <h2 style="margin-top:48px">全部の状態</h2>${matrix()}</div>`;
+  const paint=()=>{const n=now();document.querySelectorAll('[data-v]').forEach(e=>e.innerHTML=screen(e.dataset.v,n,P,th,ln==='cut'));
+    for(const[k,v]of[['th',th],['ph',ph],['ln',ln],['sp',speed]])document.querySelectorAll(`button[data-${k}]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset[k]===String(v)))};
+  document.querySelector('.bar').onclick=e=>{const b=e.target.dataset;
+    if(b.th)th=b.th;else if(b.ln)ln=b.ln;else if(b.sp)speed=+b.sp;else if(b.ph){ph=b.ph;P={...PHASES[ph]}}else return;paint()};
+  loop(paint)});
+</script>
+</body>
+</html>
