@@ -1,0 +1,14 @@
+{
+  "name": "submonitor-pomodoro-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "check:page": "node tools/check-page.js",
+    "compare": "node tools/compare.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

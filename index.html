@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>サブモニターの時計とポモドーロ</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:flex;justify-content:center;align-items:center;padding:24px;background:#cfd2d6;color:#1c1f24;font:16px/1.7 "BIZ UDPGothic","Yu Gothic UI",sans-serif}
+main{width:100%;max-width:400px;display:grid;gap:20px;justify-items:center}
+h1{font-size:18px}
+canvas{display:block;width:240px;height:296px;border-radius:60px;background:#101216;box-shadow:0 0 0 10px #24262d,0 0 0 14px #dcdde8,0 10px 24px 10px rgba(30,34,42,.25);margin:14px}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+button{font:inherit;padding:8px 20px;min-width:7.5em;border:1px solid #6a7079;border-radius:8px;background:#eef0f2;color:inherit;cursor:pointer}
+button.primary{background:#1c1f24;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid #1d5fbf;outline-offset:2px}
+details{width:100%;font-size:14px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:6px}
+dd{margin:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+  <h1>時計とポモドーロ</h1>
+  <canvas id="screen" width="240" height="296" role="img" aria-label="モニターに送る画面"></canvas>
+  <div class="buttons">
+    <button id="toggle" class="primary" disabled>開始</button>
+    <button id="stop" disabled>停止</button>
+  </div>
+  <p id="monitor-status" role="status">準備しています。</p>
+  <button id="monitor" disabled>モニターをつなぐ</button>
+  <details>
+    <summary>送信の記録</summary>
+    <dl>
+      <dt>送った枚数</dt><dd id="sent">0枚</dd>
+      <dt>送信の間隔の最大値</dt><dd id="max-gap">0.00秒</dd>
+      <dt>最後のエラー</dt><dd id="detail">なし</dd>
+    </dl>
+  </details>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
