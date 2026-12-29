@@ -181,7 +181,7 @@ worker.onmessage = ({ data }) => {
   }
 };
 worker.onerror = () => {
-  element('monitor-status').textContent = 'ページを動かせませんでした。Windows版のChromeで開き直してください。';
+  element('monitor-status').textContent = 'ページを動かせませんでした。Ctrl+Shift+Rで読み込み直してください。';
 };
 
 toggleButton.onclick = () => {

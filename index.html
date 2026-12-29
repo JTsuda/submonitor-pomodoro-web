@@ -90,6 +90,14 @@ dd{margin:0;overflow-wrap:anywhere}
     </dl>
   </details>
 </main>
+<script>
+// ブラウザに残った古いファイルが混ざると、main.jsは1行も動かずに止まる。その場合もここで知らせる。
+addEventListener('error', () => {
+  const status = document.getElementById('monitor-status');
+  if (status.textContent !== '準備しています。') return;
+  status.textContent = 'ページを読み込めませんでした。Ctrl+Shift+Rで読み込み直してください。';
+}, true);
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

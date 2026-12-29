@@ -1,5 +1,5 @@
 // ページをChromeで開き、ボタンを順に押して確かめる: npm run check:page
-// 一部だけなら、plain、theme、monitor、planから選ぶ: npm run check:page -- plan
+// 一部だけなら、plain、broken、theme、monitor、planから選ぶ: npm run check:page -- plan
 // monitorとplanは、時計とUSB機器だけを偽物にする。H.264の変換は、どれも本物を使う。
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -55,6 +55,19 @@ async function checkPlainPage() {
   ok('モニターなし: 開始、一時停止、再開、停止。通知の許可は1回だけ。コンソールのエラーなし');
   await done();
   server.close();
+}
+
+async function checkBrokenFiles() {
+  // 古いファイルが混ざり、importする名前が見つからない状態。前者はページ、後者はWorkerが止まる。
+  for (const [path, text] of [['/src/pomodoro.js', '読み込めませんでした'], ['/src/session.js', '動かせませんでした']]) {
+    const server = await serve({ [path]: 'export {};' });
+    const { expectText, done } = await open(server);
+    await expectText('monitor-status', text);
+    await expectText('monitor-status', 'Ctrl+Shift+R');
+    await done();
+    server.close();
+  }
+  ok('古いファイルが混ざって動かないときは、読み込み直すように案内する');
 }
 
 async function checkTheme() {
@@ -340,7 +353,7 @@ function decodeLast(page, packets) {
 }
 
 try {
-  const checks = { plain: checkPlainPage, theme: checkTheme, monitor: checkWithFakes, plan: checkPlan };
+  const checks = { plain: checkPlainPage, broken: checkBrokenFiles, theme: checkTheme, monitor: checkWithFakes, plan: checkPlan };
   const names = process.argv.slice(2);
   for (const name of names.length > 0 ? names : Object.keys(checks)) await checks[name]();
 } finally {
