@@ -1,5 +1,6 @@
 // ページをChromeで開き、ボタンを順に押して確かめる: npm run check:page
-// 1回目はそのまま、2回目は時計とUSB機器だけを偽物にする。H.264の変換は、どちらも本物を使う。
+// 一部だけなら、plain、broken、theme、monitor、planから選ぶ: npm run check:page -- plan
+// monitorとplanは、時計とUSB機器だけを偽物にする。H.264の変換は、どれも本物を使う。
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ROOT, launch, serve } from './browser.js';
@@ -54,6 +55,19 @@ async function checkPlainPage() {
   ok('モニターなし: 開始、一時停止、再開、停止。通知の許可は1回だけ。コンソールのエラーなし');
   await done();
   server.close();
+}
+
+async function checkBrokenFiles() {
+  // 古いファイルが混ざり、importする名前が見つからない状態。前者はページ、後者はWorkerが止まる。
+  for (const [path, text] of [['/src/pomodoro.js', '読み込めませんでした'], ['/src/session.js', '動かせませんでした']]) {
+    const server = await serve({ [path]: 'export {};' });
+    const { expectText, done } = await open(server);
+    await expectText('monitor-status', text);
+    await expectText('monitor-status', 'Ctrl+Shift+R');
+    await done();
+    server.close();
+  }
+  ok('古いファイルが混ざって動かないときは、読み込み直すように案内する');
 }
 
 async function checkTheme() {
@@ -166,6 +180,140 @@ async function checkWithFakes() {
   server.close();
 }
 
+async function checkPlan() {
+  const wrapper = "import '/testing/worker-fakes.js'; import '/src/worker.js?real';";
+  const server = await serve({ '/src/worker.js': wrapper });
+  const { page, errors, click, expectText, done } = await open(server, () => {
+    // Workerと同じだけ、ページの時計も進める。
+    const realNow = Date.now;
+    let offset = 0;
+    Date.now = () => realNow() + offset;
+    new BroadcastChannel('fakes').onmessage = ({ data }) => { if (data.do === 'skip') offset += data.ms; };
+    window.fakes = new BroadcastChannel('fakes');
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } });
+  });
+  const skipMinutes = (minutes) => page.evaluate((ms) => window.fakes.postMessage({ do: 'skip', ms }), minutes * 60_000);
+  const expectNow = (text) => page.waitForFunction(
+    (t) => document.querySelector('#running-entries [aria-current]')?.textContent.includes(t), text, { timeout: 10_000 },
+  ).catch(() => assert.fail(`今の区間が「${text}」にならない`));
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('plan')));
+  const notified = () => page.evaluate(() => window.notified);
+  const LONG = '四半期報告の資料作成と見直し';
+
+  await expectText('toggle', '開始');
+  assert.deepEqual([await page.inputValue('#focus-minutes'), await page.inputValue('#break-minutes')], ['25', '5']);
+  await page.fill('#focus-minutes', '181');
+  await page.press('#focus-minutes', 'Tab');
+  await expectText('minutes-status', '25分に戻しました');
+  await page.fill('#focus-minutes', '50');
+  await page.fill('#break-minutes', '10');
+  await page.press('#break-minutes', 'Tab');
+  await page.reload();
+  await expectText('toggle', '開始');
+  assert.deepEqual([await page.inputValue('#focus-minutes'), await page.inputValue('#break-minutes')], ['50', '10']);
+  await click('toggle');
+  await expectText('toggle', '一時停止');
+  await skipMinutes(49);
+  await page.waitForTimeout(1500); // 25分の設定が残っていれば、ここで終わってしまう
+  await expectText('toggle', '一時停止');
+  await skipMinutes(1);
+  await expectText('toggle', '次を開始');
+  assert.deepEqual(await notified(), ['集中おわり']);
+  await click('toggle');
+  await expectText('toggle', '一時停止');
+  await page.reload(); // 進めた時計を戻す。後で開き直しても、予定の時刻とずれないようにする
+  await expectText('toggle', '開始');
+  await click('toggle');
+  await expectText('toggle', '一時停止');
+  ok('分数: 範囲外は戻す。開き直した後も残り、次の区間から使う');
+
+  await page.fill('#plan-text', `50分 ${LONG}\n0分 休憩\n10:00 会議`);
+  await expectText('plan-errors', '2行目: 長さが0です');
+  await expectText('plan-errors', '3行目');
+  assert.ok(await page.isDisabled('#confirm-plan'));
+  await page.fill('#plan-text', `50分 ${LONG}\n10分 休憩\n30分 メール返信`);
+  await expectText('draft-entries', LONG);
+  assert.equal(await page.locator('#draft-entries li').count(), 3);
+  assert.equal(await page.textContent('#plan-errors'), '');
+  await page.screenshot({ path: join(ROOT, 'test-results/plan-draft.png'), fullPage: true });
+  ok('予定: 読み取り結果と、間違いの行番号と理由。間違いがあれば確定できない');
+
+  await click('confirm-plan'); // ポモドーロの途中から切り替える
+  await expectNow(LONG);
+  assert.deepEqual([await page.isVisible('#toggle'), await page.isVisible('#extend'), await page.isVisible('#skip')],
+    [false, true, true]);
+  const before = await saved();
+  await click('extend');
+  await page.waitForFunction((end) => JSON.parse(localStorage.getItem('plan'))[0].end === end, before[0].end + 300_000);
+  const extended = await saved();
+  assert.deepEqual(extended.map((e) => e.end - e.start), [55, 10, 30].map((m) => m * 60_000));
+  await page.screenshot({ path: join(ROOT, 'test-results/plan-running.png'), fullPage: true });
+  await page.reload();
+  await expectNow(LONG);
+  assert.deepEqual(await saved(), extended);
+  await click('skip');
+  await expectNow('休憩');
+  assert.equal((await saved())[1].end, extended[1].end);
+  assert.deepEqual(await notified(), []);
+  ok('予定: ポモドーロからの切り替え、+5分、開き直した後の続き、次へ');
+
+  await page.evaluate(() => Notification.requestPermission()); // 開き直すと、偽の通知の許可も戻る
+  await skipMinutes((extended[1].end - await page.evaluate(() => Date.now())) / 60_000);
+  await expectNow('メール返信');
+  assert.deepEqual(await notified(), ['休憩おわり']);
+  await click('stop');
+  await page.waitForSelector('#toggle:visible');
+  await expectText('toggle', '開始');
+  assert.equal(await saved(), null);
+  assert.match(await page.inputValue('#plan-text'), /メール返信/);
+  assert.ok(await page.isEnabled('#confirm-plan'));
+  ok('予定: 時刻が来たら次に進んで通知。停止で時計に戻り、入力欄の文は残る');
+
+  const later = await page.evaluate(() => {
+    const two = (n) => String(n).padStart(2, '0');
+    return [30, 40].map((m) => new Date(Date.now() + m * 60_000)).map((d) => `${two(d.getHours())}:${two(d.getMinutes())}`);
+  });
+  await page.fill('#plan-text', `10分 作業\n${later.join('-')} 会議`);
+  await click('confirm-plan');
+  await expectNow('作業');
+  await skipMinutes(12);
+  await page.waitForFunction(() => document.getElementById('extend').disabled);
+  assert.equal(await page.locator('#running-entries [aria-current]').count(), 0);
+  await click('skip');
+  await expectNow('会議');
+  assert.ok(await page.isEnabled('#extend'));
+  await click('skip');
+  await page.waitForSelector('#toggle:visible');
+  await expectText('toggle', '開始');
+  ok('予定: 空き時間は+5分を押せず、次へは使える。最後の区間で次へを押すと時計に戻る');
+
+  const around = await page.evaluate(() => {
+    const two = (n) => String(n).padStart(2, '0');
+    return [-1, 2].map((m) => new Date(Date.now() + m * 60_000)).map((d) => `${two(d.getHours())}:${two(d.getMinutes())}`);
+  });
+  await page.fill('#plan-text', `${around.join('-')} 延長`);
+  await click('confirm-plan');
+  await expectNow('延長');
+  const [{ end }] = await saved();
+  await click('extend');
+  await page.waitForFunction((e) => JSON.parse(localStorage.getItem('plan'))[0].end > e, end);
+  await skipMinutes(3);
+  await page.waitForFunction(() => document.getElementById('confirm-plan').disabled); // 文の時刻が全部過ぎた
+  await expectNow('延長');
+  assert.equal(await page.textContent('#plan-errors'), '');
+  await click('stop');
+  await page.waitForSelector('#toggle:visible');
+  ok('予定: +5分で元の終了時刻を過ぎても、進行中は間違いを出さない');
+
+  await click('copy-prompt');
+  await expectText('copy-status', 'コピーしました');
+  assert.match(await page.evaluate(() => window.copied), /作業名は全角8文字以内/);
+  assert.deepEqual(errors, []);
+  ok('AIへの頼み方のコピー。コンソールのエラーなし');
+  await done();
+  server.close();
+}
+
 /** 最後のfeedからsdatを、cvrpからavcCを取り出し、ブラウザの復号器で絵に戻す。 */
 function decodeLast(page, packets) {
   const find = (packet, name) => {
@@ -205,9 +353,9 @@ function decodeLast(page, packets) {
 }
 
 try {
-  await checkPlainPage();
-  await checkTheme();
-  await checkWithFakes();
+  const checks = { plain: checkPlainPage, broken: checkBrokenFiles, theme: checkTheme, monitor: checkWithFakes, plan: checkPlan };
+  const names = process.argv.slice(2);
+  for (const name of names.length > 0 ? names : Object.keys(checks)) await checks[name]();
 } finally {
   await browser.close();
 }

@@ -20,7 +20,8 @@ const at = (h, m, s) => new Date(2026, 11, 28, h, m, s).getTime();
 const texts = (calls) => calls.filter((c) => c.op === 'text').map((c) => c.text);
 const find = (calls, text) => calls.find((c) => c.text === text);
 const count = (calls, op, color) => calls.filter((c) => c.op === op && c.color === color).length;
-const running = (kind, now, left) => ({ status: 'running', kind, endsAt: now + left * 1000 });
+const LENGTH = { focus: 1_500_000, break: 300_000 };
+const running = (kind, now, left) => ({ status: 'running', kind, endsAt: now + left * 1000, length: LENGTH[kind] });
 const DAY = at(14, 5, 30);
 const NIGHT = at(20, 8, 30);
 
@@ -85,11 +86,11 @@ test('残りの数字の色', () => {
   assert.equal(color(DAY, running('break', DAY, 180), '3'), '#16181b');
   assert.equal(color(NIGHT, running('focus', NIGHT, 180), '3'), '#6f8dff');
   assert.equal(color(NIGHT, running('break', NIGHT, 180), '3'), '#1fae8f');
-  assert.equal(color(NIGHT, { status: 'paused', kind: 'focus', remaining: 180_000 }, '3'), '#a3acb8');
+  assert.equal(color(NIGHT, { status: 'paused', kind: 'focus', remaining: 180_000, length: LENGTH.focus }, '3'), '#a3acb8');
 });
 
 test('一時停止: 縦棒2本を付け、4色を使わない', () => {
-  const calls = record({ now: DAY, pomodoro: { status: 'paused', kind: 'focus', remaining: 700_000 } });
+  const calls = record({ now: DAY, pomodoro: { status: 'paused', kind: 'focus', remaining: 700_000, length: LENGTH.focus } });
   assert.equal(calls.filter((c) => c.op === 'rect' && c.w === 4).length, 2);
   for (const color of ['#006ebb', '#009e41', '#d1db00', '#dd552f']) assert.equal(count(calls, 'fill', color), 0);
 });
@@ -121,8 +122,8 @@ test('切断: 奇数秒でも「:」、日付、赤い「切断」を出し、�
 });
 
 test('外周: 1個が1分で、真上から時計回りに縮む', () => {
-  assert.equal(minuteBars('break', 300_000).length, 5);
-  const bars = minuteBars('focus', 1_044_000); // 7分36秒経過
+  assert.equal(minuteBars('break', LENGTH.break, 300_000).length, 5);
+  const bars = minuteBars('focus', LENGTH.focus, 1_044_000); // 7分36秒経過
   assert.equal(bars.length, 25);
   assert.ok(bars.slice(0, 7).every((b) => b.edge === b.to));
   assert.ok(Math.abs((bars[7].edge - bars[7].from) / (bars[7].to - bars[7].from) - 0.6) < 1e-9);
@@ -130,8 +131,8 @@ test('外周: 1個が1分で、真上から時計回りに縮む', () => {
 });
 
 test('外周: すき間は3px、5分ごとに10px。休憩はすべて10px', () => {
-  const gaps = (kind, ms) => minuteBars(kind, ms).slice(1)
-    .map((bar, i) => Math.round((bar.from - minuteBars(kind, ms)[i].to) * 1000) / 1000);
+  const gaps = (kind, ms) => minuteBars(kind, ms, ms).slice(1)
+    .map((bar, i) => Math.round((bar.from - minuteBars(kind, ms, ms)[i].to) * 1000) / 1000);
   assert.deepEqual(gaps('focus', 1_500_000).slice(0, 5), [3, 3, 3, 3, 10]);
   assert.deepEqual(gaps('break', 300_000), [10, 10, 10, 10]);
 });
@@ -147,4 +148,65 @@ test('外周: 四方の辺の位置と向き', () => {
 test('ライトの4色は位置で決まる', () => {
   assert.deepEqual([0, 0.39, 0.4, 0.59, 0.6, 0.79, 0.8, 0.99].map(lightRimColor), [
     '#006ebb', '#006ebb', '#009e41', '#009e41', '#d1db00', '#d1db00', '#dd552f', '#dd552f']);
+});
+
+test('外周の個数: 集中は60分、休憩は30分を超えたら、5分1個', () => {
+  const expected = {
+    focus: { 5: 5, 10: 10, 25: 25, 30: 30, 35: 35, 50: 50, 60: 60, 90: 18, 92: 18 },
+    break: { 5: 5, 10: 10, 25: 25, 30: 30, 35: 7, 50: 10, 60: 12, 90: 18, 92: 18 },
+  };
+  for (const [kind, counts] of Object.entries(expected)) {
+    for (const [minutes, bars] of Object.entries(counts)) {
+      const length = minutes * 60_000;
+      assert.equal(minuteBars(kind, length, length).length, bars, `${kind} ${minutes}分`);
+    }
+  }
+});
+
+test('外周: 5分1個のときは、すき間がすべて10pxで、全部同じ長さ', () => {
+  const length = 92 * 60_000;
+  const bars = minuteBars('focus', length, length / 2);
+  bars.slice(1).forEach((bar, i) => assert.ok(Math.abs(bar.from - bars[i].to - 10) < 1e-9));
+  for (const bar of bars) assert.ok(Math.abs(bar.to - bar.from - (PERIMETER / 18 - 10)) < 1e-9);
+  // 半分過ぎたら、18個のうち9個が消える。
+  assert.equal(bars.filter((b) => b.edge === b.to).length, 9);
+  assert.equal(bars[9].edge, bars[9].from);
+});
+
+test('外周: 長さが分で割り切れなくても、1分より短くても描ける', () => {
+  assert.equal(minuteBars('focus', 47.5 * 60_000, 60_000).length, 47);
+  assert.equal(minuteBars('focus', 20_000, 10_000).length, 1);
+});
+
+test('予定: 時計の下に、作業名と時刻を中央に出す', () => {
+  const note = { name: '資料作成', time: '14:50まで', active: true };
+  const calls = record({ now: DAY, pomodoro: running('focus', DAY, 600), note });
+  const name = find(calls, '資料作成');
+  assert.deepEqual([name.x, name.y, name.color], [120 - 44, 214, '#16181b']);
+  assert.equal(name.font, '700 22px "Yu Gothic UI", "BIZ UDPGothic", sans-serif');
+  const time = find(calls, '14:50まで');
+  assert.deepEqual([time.y, time.color], [240, '#575f69']);
+  assert.match(time.font, /17px "Yu Gothic UI"/);
+  assert.ok(find(calls, 'あと'));
+
+  const gap = record({ now: DAY, pomodoro: { status: 'idle' }, note: { name: '会議', time: '14:30から', active: false } });
+  assert.equal(find(gap, '会議').color, '#575f69');
+  assert.ok(find(gap, '12月28日(月)'));
+});
+
+test('予定: 全角8文字は入り、超えたら末尾を「…」にする', () => {
+  const shown = (name) => texts(record({
+    now: DAY, pomodoro: { status: 'idle' }, note: { name, time: '14:30から', active: false },
+  })).at(-2);
+  assert.equal(shown('一二三四五六七八'), '一二三四五六七八');
+  assert.equal(shown('一二三四五六七八九'), '一二三四五六七…');
+});
+
+test('予定: 切断の画面では2行を出さない', () => {
+  const calls = record({
+    now: DAY, pomodoro: running('focus', DAY, 600), note: { name: '会議', time: '14:30まで', active: true }, disconnected: true,
+  });
+  assert.equal(find(calls, '会議'), undefined);
+  assert.equal(find(calls, '14:30まで'), undefined);
+  assert.ok(find(calls, '切断'));
 });

@@ -4,8 +4,9 @@ import { IDLE, advance, remainingMs, stop, toggle } from '../src/pomodoro.js';
 
 const T = 1_800_000_000_000;
 const MIN = 60_000;
-const running = (kind, endsAt) => ({ status: 'running', kind, endsAt });
-const paused = (kind, remaining) => ({ status: 'paused', kind, remaining });
+const LENGTH = { focus: 25 * MIN, break: 5 * MIN };
+const running = (kind, endsAt) => ({ status: 'running', kind, endsAt, length: LENGTH[kind] });
+const paused = (kind, remaining) => ({ status: 'paused', kind, remaining, length: LENGTH[kind] });
 const finished = (kind, finishedAt) => ({ status: 'finished', kind, finishedAt });
 
 const TABLE = [
@@ -60,4 +61,15 @@ test('一時停止と再開を繰り返しても、動かした時間だけ減�
 
 test('PCの時計が戻されても、残りは区間の長さを超えない', () => {
   assert.equal(remainingMs(running('break', T + 60 * MIN), T), 5 * MIN);
+});
+
+test('分数を変えると、次に始める区間から使う', () => {
+  const minutes = { focus: 50, break: 10 };
+  const focus = toggle(IDLE, T, minutes);
+  assert.deepEqual(focus, { status: 'running', kind: 'focus', endsAt: T + 50 * MIN, length: 50 * MIN });
+  // 動いている区間は、一時停止と再開をしても長さが変わらない。
+  const resumed = toggle(toggle(focus, T + MIN, { focus: 10, break: 1 }), T + 2 * MIN, { focus: 10, break: 1 });
+  assert.deepEqual(resumed, { status: 'running', kind: 'focus', endsAt: T + 51 * MIN, length: 50 * MIN });
+  assert.deepEqual(toggle(finished('focus', T), T, minutes),
+    { status: 'running', kind: 'break', endsAt: T + 10 * MIN, length: 10 * MIN });
 });

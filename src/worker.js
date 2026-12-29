@@ -2,8 +2,9 @@
 
 import { H264Encoder, UnsupportedError } from './encoder.js';
 import { Monitor, SendStats, isMonitor } from './monitor.js';
-import { IDLE, advance, stop, toggle } from './pomodoro.js';
+import { screenOf } from './plan.js';
 import { HEIGHT, WIDTH, drawScreen, loadFonts } from './screen.js';
+import { Session } from './session.js';
 
 const newCanvas = () =>
   new OffscreenCanvas(WIDTH, HEIGHT).getContext('2d', { alpha: false, willReadFrequently: true });
@@ -11,9 +12,9 @@ const screen = newCanvas();
 const finalScreen = newCanvas();
 const encoder = new H264Encoder(WIDTH, HEIGHT);
 const stats = new SendStats();
+const session = new Session((notice) => postMessage({ type: 'notice', ...notice }));
 
 let preview = null;
-let pomodoro = IDLE;
 let themeMode = 'auto';
 let timer = 0;
 
@@ -72,7 +73,8 @@ async function sendScreen() {
 async function disconnect() {
   let finalFrame = null;
   if (monitor.status === 'connected') {
-    drawScreen(finalScreen, { now: Date.now(), pomodoro, themeMode, disconnected: true });
+    const now = Date.now();
+    drawScreen(finalScreen, { now, ...screenOf(session.state, now), themeMode, disconnected: true });
     // 変換できなくても、機器は閉じる。
     finalFrame = await encode(finalScreen).catch(() => null);
   }
@@ -98,19 +100,23 @@ async function startMonitor() {
 
 /* ---- 毎秒の更新 ---- */
 
-function setPomodoro(next) {
-  if (next === pomodoro) return;
-  const justFinished = pomodoro.status === 'running' && next.status === 'finished';
-  pomodoro = next;
-  postMessage({ type: 'pomodoro', state: pomodoro });
-  if (justFinished) postMessage({ type: 'finished', kind: pomodoro.kind });
+let posted = {};
+
+// 予定は、状態が同じでも今の区間が変わる。
+function postState(now) {
+  const { state } = session;
+  const current = session.currentEntry(now);
+  if (posted.state === state && posted.current === current) return;
+  posted = { state, current };
+  postMessage({ type: 'state', state, current });
 }
 
 function update() {
   clearTimeout(timer);
   const now = Date.now();
-  setPomodoro(advance(pomodoro, now));
-  drawScreen(screen, { now, pomodoro, themeMode });
+  session.advance(now);
+  postState(now);
+  drawScreen(screen, { now, ...screenOf(session.state, now), themeMode });
   preview?.drawImage(screen.canvas, 0, 0);
   if (monitor.status === 'connected') sendScreen();
   timer = setTimeout(update, 1000 - (Date.now() % 1000));
@@ -124,7 +130,6 @@ async function init(canvas) {
     // 代わりのフォントでも時刻は読めるので、止めない。
     console.warn('フォントを読み込めない', error);
   }
-  postMessage({ type: 'pomodoro', state: pomodoro });
   update();
   await startMonitor();
 }
@@ -132,18 +137,35 @@ async function init(canvas) {
 const ACTIONS = {
   init(data) {
     themeMode = data.themeMode;
+    session.minutes = data.minutes;
+    if (data.entries) session.startPlan(data.entries, Date.now());
     return init(data.canvas);
   },
   theme(data) {
     themeMode = data.themeMode;
     update();
   },
+  minutes(data) {
+    session.minutes = data.minutes;
+  },
   toggle() {
-    setPomodoro(toggle(pomodoro, Date.now()));
+    session.toggle(Date.now());
     update();
   },
   stop() {
-    setPomodoro(stop());
+    session.stop();
+    update();
+  },
+  plan(data) {
+    session.startPlan(data.entries, Date.now());
+    update();
+  },
+  extend() {
+    session.extend(Date.now());
+    update();
+  },
+  skip() {
+    session.skip(Date.now());
     update();
   },
   connect: () => monitor.connect(),
