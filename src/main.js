@@ -81,6 +81,7 @@ function listEntries(list, entries, current = -1) {
 
 let isReady = false;
 // 確定したままの文の読み取り結果は、動いている予定の一覧と紛らわしいので出さない。
+// 間違いも出さない。「+5分」で延ばすと、進行中でも文の時刻は全部過ぎることがある。
 let draftEdited = savedEntries === null;
 let shownDraft = '';
 
@@ -88,12 +89,14 @@ let shownDraft = '';
 function showDraft() {
   const { entries, errors } = parsePlan(planText.value, Date.now());
   confirmButton.disabled = !isReady || errors.length > 0 || entries.length === 0;
-  const shownEntries = state.status === 'plan' && !draftEdited ? [] : entries;
-  const draft = JSON.stringify([shownEntries, errors]);
+  const isConfirmed = state.status === 'plan' && !draftEdited;
+  const shownEntries = isConfirmed ? [] : entries;
+  const shownErrors = isConfirmed ? [] : errors;
+  const draft = JSON.stringify([shownEntries, shownErrors]);
   if (draft === shownDraft) return;
   shownDraft = draft;
   listEntries(element('draft-entries'), shownEntries);
-  element('plan-errors').replaceChildren(...errors.map(({ line, reason }) => Object.assign(
+  element('plan-errors').replaceChildren(...shownErrors.map(({ line, reason }) => Object.assign(
     document.createElement('li'), { textContent: line === null ? `${reason}。` : `${line}行目: ${reason}。` },
   )));
 }

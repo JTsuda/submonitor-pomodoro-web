@@ -274,6 +274,24 @@ async function checkPlan() {
   await expectText('toggle', '開始');
   ok('予定: 空き時間は+5分を押せず、次へは使える。最後の区間で次へを押すと時計に戻る');
 
+  const around = await page.evaluate(() => {
+    const two = (n) => String(n).padStart(2, '0');
+    return [-1, 2].map((m) => new Date(Date.now() + m * 60_000)).map((d) => `${two(d.getHours())}:${two(d.getMinutes())}`);
+  });
+  await page.fill('#plan-text', `${around.join('-')} 延長`);
+  await click('confirm-plan');
+  await expectNow('延長');
+  const [{ end }] = await saved();
+  await click('extend');
+  await page.waitForFunction((e) => JSON.parse(localStorage.getItem('plan'))[0].end > e, end);
+  await skipMinutes(3);
+  await page.waitForFunction(() => document.getElementById('confirm-plan').disabled); // 文の時刻が全部過ぎた
+  await expectNow('延長');
+  assert.equal(await page.textContent('#plan-errors'), '');
+  await click('stop');
+  await page.waitForSelector('#toggle:visible');
+  ok('予定: +5分で元の終了時刻を過ぎても、進行中は間違いを出さない');
+
   await click('copy-prompt');
   await expectText('copy-status', 'コピーしました');
   assert.match(await page.evaluate(() => window.copied), /作業名は全角8文字以内/);
