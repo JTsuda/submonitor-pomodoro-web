@@ -6,7 +6,7 @@
 
 - 画面の仕様: [screen.md](docs/screen.md)
 - 通信の仕様: [monitor-usb.md](docs/monitor-usb.md)
-- 依頼文: [web.md](docs/tasks/web.md)
+- 依頼文: [web.md](docs/tasks/web.md)（済み）、[plan.md](docs/tasks/plan.md)（予定の機能。これから作る）
 
 ## 開き方
 

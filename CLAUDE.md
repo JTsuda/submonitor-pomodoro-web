@@ -2,7 +2,7 @@
 
 3COINSのサブモニター（240×296）に、時計とポモドーロを映すWebページ。動かす先はWindows 11のChrome。クラウドのセッションはLinuxで動き、モニターには触れない。
 
-- 作業の依頼文は [docs/tasks/web.md](docs/tasks/web.md)、画面は [docs/screen.md](docs/screen.md)、通信は [docs/monitor-usb.md](docs/monitor-usb.md)。
+- 作業の依頼文は [docs/tasks/web.md](docs/tasks/web.md)（ページ。済み）と [docs/tasks/plan.md](docs/tasks/plan.md)（予定）、画面は [docs/screen.md](docs/screen.md)、通信は [docs/monitor-usb.md](docs/monitor-usb.md)。
 
 ## 守ること
 
@@ -14,6 +14,8 @@
 - 実機で確かめていないことを「動く」と書かない。
 
 ## 終わり方
+
+クラウドのセッションで実装するときのルール。手元のセッションでの相談（grill-meなど）には当てはめず、必要な質問はする。
 
 1. 質問しない。迷ったら仕様に近いほうを選び、仮の判断として記録して進める。
 2. テストを通し、コミットしてブランチをプッシュする。途中で止まるときも、プッシュしてから終える。
