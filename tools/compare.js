@@ -37,10 +37,10 @@ try {
     await loadFonts(document.fonts);
     const pomodoroAt = {
       idle: () => ({ status: 'idle' }),
-      focus: (now) => ({ status: 'running', kind: 'focus', endsAt: now + 1_044_000 }),
-      last5: (now) => ({ status: 'running', kind: 'focus', endsAt: now + 276_000 }),
-      break: (now) => ({ status: 'running', kind: 'break', endsAt: now + 204_000 }),
-      paused: () => ({ status: 'paused', kind: 'focus', remaining: 700_000 }),
+      focus: (now) => ({ status: 'running', kind: 'focus', endsAt: now + 1_044_000, length: 1_500_000 }),
+      last5: (now) => ({ status: 'running', kind: 'focus', endsAt: now + 276_000, length: 1_500_000 }),
+      break: (now) => ({ status: 'running', kind: 'break', endsAt: now + 204_000, length: 300_000 }),
+      paused: () => ({ status: 'paused', kind: 'focus', remaining: 700_000, length: 1_500_000 }),
       finished: (now) => ({ status: 'finished', kind: 'focus', finishedAt: now }),
     };
     const canvas = () => Object.assign(document.createElement('canvas'), { width: WIDTH, height: HEIGHT });

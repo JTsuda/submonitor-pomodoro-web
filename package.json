@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test",
     "check:page": "node tools/check-page.js",
-    "compare": "node tools/compare.js"
+    "compare": "node tools/compare.js",
+    "compare:plan": "node tools/compare-plan.js"
   },
   "devDependencies": {
     "playwright-core": "1.63.0"

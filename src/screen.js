@@ -1,4 +1,4 @@
-import { DURATION, remainingMs } from './pomodoro.js';
+import { remainingMs } from './pomodoro.js';
 
 export const WIDTH = 240;
 export const HEIGHT = 296;
@@ -112,12 +112,16 @@ function tick(ctx, index, inner, width, color) {
   ctx.stroke();
 }
 
-/** 残っている分と消えた分に分けた、1分1個のバー。 */
-export function minuteBars(kind, remaining) {
-  const count = DURATION[kind] / 60_000;
-  const elapsed = (DURATION[kind] - remaining) / 60_000;
+/** 残っている分と消えた分に分けた、1分1個のバー。長い区間は5分1個にする。 */
+export function minuteBars(kind, length, remaining) {
+  const minutes = length / 60_000;
+  const isLong = minutes > (kind === 'focus' ? 60 : 30);
+  // 予定の「次へ」の後は、長さが分で割り切れない。
+  const count = Math.max(1, Math.floor(isLong ? minutes / 5 : minutes));
+  const elapsed = (length - remaining) / (length / count);
   const current = Math.min(count - 1, Math.floor(elapsed));
-  const halfGap = (i) => (i % (count / 5) === 0 ? 10 : 3) / 2;
+  const allWide = isLong || kind === 'break';
+  const halfGap = (i) => (allWide || i % 5 === 0 || i === count ? 10 : 3) / 2;
   return Array.from({ length: count }, (_, i) => {
     const from = (i / count) * PERIMETER + halfGap(i);
     const to = ((i + 1) / count) * PERIMETER - halfGap(i + 1);
@@ -154,9 +158,9 @@ function drawHatched(ctx, from, to, inner, color) {
 }
 
 function drawProgress(ctx, theme, isLight, pomodoro, remaining) {
-  const { kind, status } = pomodoro;
-  const inner = remaining <= DURATION[kind] / 5 ? 20 : 16;
-  for (const { from, to, edge, position } of minuteBars(kind, remaining)) {
+  const { kind, status, length } = pomodoro;
+  const inner = remaining <= length / 5 ? 20 : 16;
+  for (const { from, to, edge, position } of minuteBars(kind, length, remaining)) {
     if (edge > from + 1) fillBand(ctx, from, edge, 9.5, 11.5, theme.off);
     if (edge >= to) continue;
     if (status === 'paused') {
@@ -193,7 +197,7 @@ function drawDisconnectedRim(ctx, theme, pomodoro, remaining) {
     for (let i = 0; i < 60; i++) tick(ctx, i, 12, 3, theme.line);
     return;
   }
-  for (const { to, edge } of minuteBars(pomodoro.kind, remaining)) {
+  for (const { to, edge } of minuteBars(pomodoro.kind, pomodoro.length, remaining)) {
     if (edge < to) outlineBand(ctx, Math.min(edge, to - 3), to, 5, 16, 1.5, theme.line);
   }
 }
@@ -285,6 +289,29 @@ function drawRemaining(ctx, theme, isLight, pomodoro, remaining) {
   japanese(ctx, x + numberWidth, y, textSize, '分', theme.dim);
 }
 
+// 同梱の日本語フォントは文字を絞ってあり、作業名に使えない。
+const systemFont = (size) => `700 ${size}px "Yu Gothic UI", "BIZ UDPGothic", sans-serif`;
+const NAME_WIDTH = 180;
+
+/** 幅に入らなければ、末尾を「…」にする。絵文字などは途中で切らない。 */
+function fitName(ctx, name) {
+  if (ctx.measureText(name).width <= NAME_WIDTH) return name;
+  const letters = Array.from(new Intl.Segmenter('ja').segment(name), ({ segment }) => segment);
+  while (letters.length > 0 && ctx.measureText(`${letters.join('')}…`).width > NAME_WIDTH) letters.pop();
+  return `${letters.join('')}…`;
+}
+
+function drawNote(ctx, theme, { name, time, active }) {
+  const line = (text, y, color) => {
+    ctx.fillStyle = color;
+    ctx.fillText(text, CENTER - ctx.measureText(text).width / 2, y);
+  };
+  ctx.font = systemFont(22);
+  line(fitName(ctx, name), 214, active ? theme.ink : theme.dim);
+  ctx.font = systemFont(17);
+  line(time, 240, theme.dim);
+}
+
 /* ---- 1枚 ---- */
 
 function clockOf(now, theme) {
@@ -301,9 +328,10 @@ function clockOf(now, theme) {
 
 /**
  * 240×296の1枚を描く。nowはミリ秒。disconnectedなら、切り離すときに送る最後の1枚にする。
+ * noteは予定のときに時計の下へ出す2行で、{ name, time, active }。activeは区間の途中ならtrue。
  * themeModeは auto（時刻で決める）、light、dark。
  */
-export function drawScreen(ctx, { now, pomodoro, themeMode = 'auto', disconnected = false }) {
+export function drawScreen(ctx, { now, pomodoro, note = null, themeMode = 'auto', disconnected = false }) {
   const clock = clockOf(now, themeMode);
   const theme = THEMES[clock.theme];
   const isLight = clock.theme === 'light';
@@ -334,6 +362,7 @@ export function drawScreen(ctx, { now, pomodoro, themeMode = 'auto', disconnecte
     drawProgress(ctx, theme, isLight, pomodoro, remaining);
     drawRemaining(ctx, theme, isLight, pomodoro, remaining);
   }
+  if (note) drawNote(ctx, theme, note);
 }
 
 /** 画面で使うフォントを読み込む。fontSetは document.fonts か、Workerの self.fonts。 */

@@ -1,10 +1,18 @@
 import { USB_FILTER, isMonitor } from './monitor.js';
+import { parsePlan, promptForAi } from './plan-text.js';
+import { clockText } from './plan.js';
+import { DEFAULT_MINUTES } from './pomodoro.js';
 
 const element = (id) => document.getElementById(id);
 const toggleButton = element('toggle');
 const stopButton = element('stop');
 const monitorButton = element('monitor');
 const themeChoices = element('theme');
+const extendButton = element('extend');
+const skipButton = element('skip');
+const minuteInputs = { focus: element('focus-minutes'), break: element('break-minutes') };
+const planText = element('plan-text');
+const confirmButton = element('confirm-plan');
 
 const TOGGLE_LABEL = { idle: '開始', running: '一時停止', paused: '再開', finished: '次を開始' };
 const KIND_LABEL = { focus: '集中', break: '休憩' };
@@ -20,25 +28,123 @@ const MONITOR_TEXT = {
   disconnecting: 'モニターを切り離しています…',
 };
 
-let pomodoro = { status: 'idle' };
+let state = { status: 'idle' };
 let monitorStatus = 'loading';
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 const canvas = element('screen').transferControlToOffscreen();
 const themeMode = localStorage.getItem('theme') ?? 'auto';
 themeChoices.querySelector(`[value="${themeMode}"]`).checked = true;
-worker.postMessage({ type: 'init', canvas, themeMode }, [canvas]);
+const minutes = { ...DEFAULT_MINUTES, ...JSON.parse(localStorage.getItem('minutes')) };
+for (const [kind, input] of Object.entries(minuteInputs)) input.value = minutes[kind];
+planText.value = localStorage.getItem('planText') ?? '';
+const savedEntries = JSON.parse(localStorage.getItem('plan'));
+worker.postMessage({ type: 'init', canvas, themeMode, minutes, entries: savedEntries }, [canvas]);
 
 /** つながっているか、つなごうとしている間は「切断」になる。 */
 const canConnect = () => ['disconnected', 'not-found'].includes(monitorStatus);
 
-function showPomodoro(state) {
-  pomodoro = state;
-  toggleButton.textContent = TOGGLE_LABEL[state.status];
+function showState(next, current) {
+  const planEnded = state.status === 'plan' && next.status !== 'plan';
+  state = next;
+  const isPlan = state.status === 'plan';
+  if (isPlan) localStorage.setItem('plan', JSON.stringify(state.entries));
+  else localStorage.removeItem('plan');
+
+  toggleButton.hidden = isPlan;
+  extendButton.hidden = !isPlan;
+  skipButton.hidden = !isPlan;
+  if (!isPlan) toggleButton.textContent = TOGGLE_LABEL[state.status];
   toggleButton.disabled = false;
+  extendButton.disabled = current < 0;
   themeChoices.disabled = false;
   stopButton.disabled = state.status === 'idle';
+
+  element('running-plan').hidden = !isPlan;
+  if (isPlan) listEntries(element('running-entries'), state.entries, current);
+  if (planEnded) draftEdited = true;
+  isReady = true;
+  showDraft();
 }
+
+/* ---- 予定 ---- */
+
+function listEntries(list, entries, current = -1) {
+  list.replaceChildren(...entries.map(({ kind, name, start, end }, i) => {
+    const item = document.createElement('li');
+    const cells = [`${clockText(start)}–${clockText(end)}`, KIND_LABEL[kind], name];
+    item.append(...cells.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+    if (i === current) item.setAttribute('aria-current', 'true');
+    return item;
+  }));
+}
+
+let isReady = false;
+// 確定したままの文の読み取り結果は、動いている予定の一覧と紛らわしいので出さない。
+let draftEdited = savedEntries === null;
+let shownDraft = '';
+
+/** 入力欄の読み取り結果を出す。時刻が進むと結果が変わるので、毎秒呼ぶ。 */
+function showDraft() {
+  const { entries, errors } = parsePlan(planText.value, Date.now());
+  confirmButton.disabled = !isReady || errors.length > 0 || entries.length === 0;
+  const shownEntries = state.status === 'plan' && !draftEdited ? [] : entries;
+  const draft = JSON.stringify([shownEntries, errors]);
+  if (draft === shownDraft) return;
+  shownDraft = draft;
+  listEntries(element('draft-entries'), shownEntries);
+  element('plan-errors').replaceChildren(...errors.map(({ line, reason }) => Object.assign(
+    document.createElement('li'), { textContent: line === null ? `${reason}。` : `${line}行目: ${reason}。` },
+  )));
+}
+setInterval(showDraft, 1000);
+
+planText.oninput = () => {
+  localStorage.setItem('planText', planText.value);
+  draftEdited = true;
+  showDraft();
+};
+
+confirmButton.onclick = () => {
+  const { entries, errors } = parsePlan(planText.value, Date.now());
+  if (errors.length > 0) {
+    showDraft();
+    return;
+  }
+  askNotification();
+  draftEdited = false;
+  worker.postMessage({ type: 'plan', entries });
+};
+extendButton.onclick = () => worker.postMessage({ type: 'extend' });
+skipButton.onclick = () => worker.postMessage({ type: 'skip' });
+
+element('copy-prompt').onclick = async () => {
+  let message = 'コピーしました。AIに貼り、最後に予定に入れたいことを書いてください。';
+  try {
+    await navigator.clipboard.writeText(promptForAi(Date.now()));
+  } catch {
+    message = 'コピーできませんでした。もう一度押してください。';
+  }
+  element('copy-status').textContent = message;
+};
+
+/* ---- ポモドーロの分数 ---- */
+
+for (const [kind, input] of Object.entries(minuteInputs)) {
+  input.onchange = () => {
+    if (input.checkValidity()) {
+      minutes[kind] = input.valueAsNumber;
+      localStorage.setItem('minutes', JSON.stringify(minutes));
+      worker.postMessage({ type: 'minutes', minutes });
+      element('minutes-status').textContent = '';
+    } else {
+      element('minutes-status').textContent = `${KIND_LABEL[kind]}は1から180の整数にしてください。${minutes[kind]}分に戻しました。`;
+    }
+    input.value = minutes[kind];
+  };
+}
+
+/* ---- モニターと通知 ---- */
 
 function showMonitor(status, detail = '') {
   monitorStatus = status;
@@ -49,12 +155,13 @@ function showMonitor(status, detail = '') {
   monitorButton.disabled = ['loading', 'unsupported', 'disconnecting'].includes(status);
 }
 
-function notify(kind) {
+function askNotification() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+
+function notify(title, body) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const next = kind === 'focus' ? '次は休憩5分です。' : '次は集中25分です。';
-  const notification = new Notification(`${KIND_LABEL[kind]}おわり`, {
-    body: `${next}「次を開始」を押すと始まります。`,
-  });
+  const notification = new Notification(title, { body });
   notification.onclick = () => {
     window.focus();
     notification.close();
@@ -62,9 +169,9 @@ function notify(kind) {
 }
 
 worker.onmessage = ({ data }) => {
-  if (data.type === 'pomodoro') showPomodoro(data.state);
+  if (data.type === 'state') showState(data.state, data.current);
   else if (data.type === 'monitor') showMonitor(data.status, data.detail);
-  else if (data.type === 'finished') notify(data.kind);
+  else if (data.type === 'notice') notify(data.title, data.body);
   else if (data.type === 'stats') {
     element('sent').textContent = `${data.sent}枚`;
     element('max-gap').textContent = `${(data.maxGapMs / 1000).toFixed(2)}秒`;
@@ -75,9 +182,7 @@ worker.onerror = () => {
 };
 
 toggleButton.onclick = () => {
-  if (pomodoro.status === 'idle' && 'Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission();
-  }
+  if (state.status === 'idle') askNotification();
   worker.postMessage({ type: 'toggle' });
 };
 stopButton.onclick = () => worker.postMessage({ type: 'stop' });

@@ -16,10 +16,24 @@ button{font:inherit;padding:8px 20px;min-width:7.5em;border:1px solid #6a7079;bo
 button.primary{background:#1c1f24;color:#fff}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible{outline:3px solid #1d5fbf;outline-offset:2px}
-fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center}
+fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;justify-content:center}
 legend{float:left}
 label{cursor:pointer}
-input{accent-color:#1c1f24;margin-right:4px}
+input[type=radio]{accent-color:#1c1f24;margin-right:4px}
+input[type=number],textarea{font:inherit;border:1px solid #6a7079;border-radius:8px;background:#fff;color:inherit}
+input[type=number]{width:4.5em;padding:4px 8px;margin:0 4px}
+input:focus-visible,textarea:focus-visible{outline:3px solid #1d5fbf;outline-offset:2px}
+textarea{display:block;width:100%;min-height:8.5em;padding:8px 12px;resize:vertical}
+[hidden]{display:none!important}
+section{width:100%;display:grid;gap:10px}
+h2{font-size:16px}
+.message{font-size:14px}
+.message:empty,ul:empty{display:none}
+ul{list-style:none;padding:0;font-size:14px}
+.entries li{display:grid;grid-template-columns:7em 2.5em 1fr;gap:8px;padding:3px 8px;border-radius:6px;overflow-wrap:anywhere}
+.entries li>*{min-width:0}
+.entries [aria-current]{background:#1c1f24;color:#fff;font-weight:700}
+#plan-errors{color:#a01708}
 details{width:100%;font-size:14px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:6px}
 dd{margin:0;overflow-wrap:anywhere}
@@ -31,8 +45,33 @@ dd{margin:0;overflow-wrap:anywhere}
   <canvas id="screen" width="240" height="296" role="img" aria-label="モニターに送る画面"></canvas>
   <div class="buttons">
     <button id="toggle" class="primary" disabled>開始</button>
+    <button id="extend" class="primary" hidden>+5分</button>
+    <button id="skip" hidden>次へ</button>
     <button id="stop" disabled>停止</button>
   </div>
+  <section id="running-plan" aria-labelledby="running-title" hidden>
+    <h2 id="running-title">進行中の予定</h2>
+    <ul id="running-entries" class="entries"></ul>
+  </section>
+  <div>
+    <fieldset>
+      <legend>ポモドーロ</legend>
+      <label>集中<input id="focus-minutes" type="number" min="1" max="180" step="1" required autocomplete="off">分</label>
+      <label>休憩<input id="break-minutes" type="number" min="1" max="180" step="1" required autocomplete="off">分</label>
+    </fieldset>
+    <p id="minutes-status" class="message" role="status"></p>
+  </div>
+  <section aria-labelledby="plan-title">
+    <h2 id="plan-title"><label for="plan-text">予定</label></h2>
+    <textarea id="plan-text" autocomplete="off" spellcheck="false" placeholder="10:00-10:50 資料作成&#10;10:50-11:00 休憩&#10;50分 メール返信&#10;10分 休憩 コーヒー"></textarea>
+    <ul id="plan-errors" role="status"></ul>
+    <ul id="draft-entries" class="entries" aria-label="読み取り結果"></ul>
+    <div class="buttons">
+      <button id="confirm-plan" disabled>この予定にする</button>
+      <button id="copy-prompt">AIへの頼み方をコピー</button>
+    </div>
+    <p id="copy-status" class="message" role="status"></p>
+  </section>
   <fieldset id="theme" disabled>
     <legend>配色</legend>
     <label><input type="radio" name="theme" value="auto" autocomplete="off">自動</label>
