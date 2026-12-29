@@ -4,6 +4,7 @@ const element = (id) => document.getElementById(id);
 const toggleButton = element('toggle');
 const stopButton = element('stop');
 const monitorButton = element('monitor');
+const themeChoices = element('theme');
 
 const TOGGLE_LABEL = { idle: '開始', running: '一時停止', paused: '再開', finished: '次を開始' };
 const KIND_LABEL = { focus: '集中', break: '休憩' };
@@ -24,7 +25,9 @@ let monitorStatus = 'loading';
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 const canvas = element('screen').transferControlToOffscreen();
-worker.postMessage({ type: 'init', canvas }, [canvas]);
+const themeMode = localStorage.getItem('theme') ?? 'auto';
+themeChoices.querySelector(`[value="${themeMode}"]`).checked = true;
+worker.postMessage({ type: 'init', canvas, themeMode }, [canvas]);
 
 /** つながっているか、つなごうとしている間は「切断」になる。 */
 const canConnect = () => ['disconnected', 'not-found'].includes(monitorStatus);
@@ -33,6 +36,7 @@ function showPomodoro(state) {
   pomodoro = state;
   toggleButton.textContent = TOGGLE_LABEL[state.status];
   toggleButton.disabled = false;
+  themeChoices.disabled = false;
   stopButton.disabled = state.status === 'idle';
 }
 
@@ -77,6 +81,11 @@ toggleButton.onclick = () => {
   worker.postMessage({ type: 'toggle' });
 };
 stopButton.onclick = () => worker.postMessage({ type: 'stop' });
+
+themeChoices.onchange = ({ target }) => {
+  localStorage.setItem('theme', target.value);
+  worker.postMessage({ type: 'theme', themeMode: target.value });
+};
 
 monitorButton.onclick = async () => {
   if (!canConnect()) {

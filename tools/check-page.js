@@ -56,6 +56,39 @@ async function checkPlainPage() {
   server.close();
 }
 
+async function checkTheme() {
+  const server = await serve();
+  const { page, errors, expectText, done } = await open(server);
+  const expectBackground = (red) => page.waitForFunction((expected) => {
+    const ctx = new OffscreenCanvas(240, 296).getContext('2d');
+    ctx.drawImage(document.getElementById('screen'), 0, 0);
+    return ctx.getImageData(120, 260, 1, 1).data[0] === expected;
+  }, red, { timeout: 10_000 }).catch(() => assert.fail(`背景の赤が ${red} にならない`));
+  const selected = () => page.locator('#theme input:checked').inputValue();
+  const LIGHT = 241;
+  const DARK = 16;
+  const hour = await page.evaluate(() => new Date().getHours());
+
+  await expectText('toggle', '開始');
+  assert.equal(await selected(), 'auto');
+  await expectBackground(hour >= 7 && hour < 18 ? LIGHT : DARK);
+  for (const [value, red] of [['light', LIGHT], ['dark', DARK], ['light', LIGHT], ['dark', DARK]]) {
+    await page.check(`#theme [value=${value}]`);
+    await expectBackground(red);
+    if (value === 'light') await page.screenshot({ path: join(ROOT, 'test-results/theme-light.png') });
+    await page.reload();
+    await expectText('toggle', '開始');
+    assert.equal(await selected(), value);
+    await expectBackground(red);
+  }
+  await page.check('#theme [value=auto]');
+  await expectBackground(hour >= 7 && hour < 18 ? LIGHT : DARK);
+  assert.deepEqual(errors, []);
+  ok('配色: 最初は自動。ライトとダークへの切り替え、開き直した後の引き継ぎ、自動に戻すこと');
+  await done();
+  server.close();
+}
+
 async function checkWithFakes() {
   const wrapper = "import '/testing/worker-fakes.js'; import '/src/worker.js?real';";
   const server = await serve({ '/src/worker.js': wrapper });
@@ -173,6 +206,7 @@ function decodeLast(page, packets) {
 
 try {
   await checkPlainPage();
+  await checkTheme();
   await checkWithFakes();
 } finally {
   await browser.close();

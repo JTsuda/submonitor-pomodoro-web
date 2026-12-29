@@ -14,6 +14,7 @@ const stats = new SendStats();
 
 let preview = null;
 let pomodoro = IDLE;
+let themeMode = 'auto';
 let timer = 0;
 
 /* ---- 変換。VideoEncoderは1つなので、順番に使う ---- */
@@ -71,7 +72,7 @@ async function sendScreen() {
 async function disconnect() {
   let finalFrame = null;
   if (monitor.status === 'connected') {
-    drawScreen(finalScreen, { now: Date.now(), pomodoro, disconnected: true });
+    drawScreen(finalScreen, { now: Date.now(), pomodoro, themeMode, disconnected: true });
     // 変換できなくても、機器は閉じる。
     finalFrame = await encode(finalScreen).catch(() => null);
   }
@@ -109,7 +110,7 @@ function update() {
   clearTimeout(timer);
   const now = Date.now();
   setPomodoro(advance(pomodoro, now));
-  drawScreen(screen, { now, pomodoro });
+  drawScreen(screen, { now, pomodoro, themeMode });
   preview?.drawImage(screen.canvas, 0, 0);
   if (monitor.status === 'connected') sendScreen();
   timer = setTimeout(update, 1000 - (Date.now() % 1000));
@@ -129,7 +130,14 @@ async function init(canvas) {
 }
 
 const ACTIONS = {
-  init: ({ canvas }) => init(canvas),
+  init(data) {
+    themeMode = data.themeMode;
+    return init(data.canvas);
+  },
+  theme(data) {
+    themeMode = data.themeMode;
+    update();
+  },
   toggle() {
     setPomodoro(toggle(pomodoro, Date.now()));
     update();

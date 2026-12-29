@@ -287,21 +287,24 @@ function drawRemaining(ctx, theme, isLight, pomodoro, remaining) {
 
 /* ---- 1枚 ---- */
 
-function clockOf(now) {
+function clockOf(now, theme) {
   const date = new Date(now);
   const two = (n) => String(n).padStart(2, '0');
   return {
     hour: two(date.getHours()),
     minute: two(date.getMinutes()),
     second: date.getSeconds(),
-    theme: themeName(date.getHours()),
+    theme: theme === 'auto' ? themeName(date.getHours()) : theme,
     date: `${date.getMonth() + 1}月${date.getDate()}日(${'日月火水木金土'[date.getDay()]})`,
   };
 }
 
-/** 240×296の1枚を描く。nowはミリ秒。disconnectedなら、切り離すときに送る最後の1枚にする。 */
-export function drawScreen(ctx, { now, pomodoro, disconnected = false }) {
-  const clock = clockOf(now);
+/**
+ * 240×296の1枚を描く。nowはミリ秒。disconnectedなら、切り離すときに送る最後の1枚にする。
+ * themeModeは auto（時刻で決める）、light、dark。
+ */
+export function drawScreen(ctx, { now, pomodoro, themeMode = 'auto', disconnected = false }) {
+  const clock = clockOf(now, themeMode);
   const theme = THEMES[clock.theme];
   const isLight = clock.theme === 'light';
   const remaining = remainingMs(pomodoro, now);

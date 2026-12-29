@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
@@ -16,7 +16,7 @@ const TYPES = {
 export async function serve(replacements = {}) {
   const server = createServer(async (request, response) => {
     const { pathname, search } = new URL(request.url, 'http://localhost');
-    const path = pathname === '/' ? '/index.html' : normalize(pathname);
+    const path = pathname === '/' ? '/index.html' : posix.normalize(pathname);
     try {
       const body = (!search && replacements[path]) || await readFile(join(ROOT, path));
       response.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });

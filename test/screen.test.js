@@ -58,6 +58,19 @@ test('7時から18時の前まではライト、それ以外はダーク', () =>
   assert.equal(background(at(18, 0, 0)), '#101216');
 });
 
+test('配色を選ぶと、時刻に関係なくその色になる', () => {
+  const background = (now, themeMode, disconnected) =>
+    record({ now, pomodoro: { status: 'idle' }, themeMode, disconnected })[0].color;
+  for (const now of [DAY, NIGHT]) {
+    for (const disconnected of [false, true]) {
+      assert.equal(background(now, 'light', disconnected), '#f1f2f4');
+      assert.equal(background(now, 'dark', disconnected), '#101216');
+    }
+  }
+  assert.equal(background(DAY, 'auto'), '#f1f2f4');
+  assert.equal(background(NIGHT, 'auto'), '#101216');
+});
+
 test('残りの分数は切り上げ、日付は出さない', () => {
   const shown = (left) => texts(record({ now: DAY, pomodoro: running('focus', DAY, left) }));
   assert.ok(shown(1500).includes('25'));
