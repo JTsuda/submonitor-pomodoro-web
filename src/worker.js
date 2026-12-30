@@ -2,9 +2,12 @@
 
 import { H264Encoder, UnsupportedError } from './encoder.js';
 import { Monitor, SendStats, isMonitor } from './monitor.js';
+import { PlanFile } from './plan-file.js';
 import { screenOf } from './plan.js';
 import { HEIGHT, WIDTH, drawScreen, loadFonts } from './screen.js';
 import { Session } from './session.js';
+
+const FILE_CHECK_MS = 3000;
 
 const newCanvas = () =>
   new OffscreenCanvas(WIDTH, HEIGHT).getContext('2d', { alpha: false, willReadFrequently: true });
@@ -122,6 +125,19 @@ function update() {
   timer = setTimeout(update, 1000 - (Date.now() % 1000));
 }
 
+/* ---- 予定ファイル ---- */
+
+const planFile = new PlanFile({
+  onApply({ entries, text, version }) {
+    session.startPlan(entries, Date.now());
+    // 予定を先に伝える。逆だと、間でページが閉じたときに、予定だけがなくなる。
+    update();
+    postMessage({ type: 'file-applied', text, version });
+  },
+  onStatus: ({ status, problems }) => postMessage({ type: 'file-status', status, problems }),
+});
+setInterval(() => planFile.check(Date.now()), FILE_CHECK_MS);
+
 async function init(canvas) {
   preview = canvas.getContext('2d', { alpha: false });
   try {
@@ -168,6 +184,11 @@ const ACTIONS = {
     session.skip(Date.now());
     update();
   },
+  file(data) {
+    planFile.use(data.handle, data.applied);
+    return planFile.check(Date.now());
+  },
+  'check-file': () => planFile.check(Date.now()),
   connect: () => monitor.connect(),
   disconnect,
 };

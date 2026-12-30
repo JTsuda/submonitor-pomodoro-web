@@ -1,3 +1,4 @@
+import { deleteHandle, loadHandle, saveHandle } from './handle-store.js';
 import { USB_FILTER, isMonitor } from './monitor.js';
 import { parsePlan, promptForAi } from './plan-text.js';
 import { clockText } from './plan.js';
@@ -79,6 +80,12 @@ function listEntries(list, entries, current = -1) {
   }));
 }
 
+function listProblems(list, problems) {
+  list.replaceChildren(...problems.map(({ line, reason }) => Object.assign(
+    document.createElement('li'), { textContent: line === null ? `${reason}。` : `${line}行目: ${reason}。` },
+  )));
+}
+
 let isReady = false;
 // 確定したままの文の読み取り結果は、動いている予定の一覧と紛らわしいので出さない。
 // 間違いも出さない。「+5分」で延ばすと、進行中でも文の時刻は全部過ぎることがある。
@@ -96,9 +103,7 @@ function showDraft() {
   if (draft === shownDraft) return;
   shownDraft = draft;
   listEntries(element('draft-entries'), shownEntries);
-  element('plan-errors').replaceChildren(...shownErrors.map(({ line, reason }) => Object.assign(
-    document.createElement('li'), { textContent: line === null ? `${reason}。` : `${line}行目: ${reason}。` },
-  )));
+  listProblems(element('plan-errors'), shownErrors);
 }
 setInterval(showDraft, 1000);
 
@@ -130,6 +135,103 @@ element('copy-prompt').onclick = async () => {
   }
   element('copy-status').textContent = message;
 };
+
+/* ---- 予定ファイル ---- */
+
+const chooseFileButton = element('choose-file');
+const allowFileButton = element('allow-file');
+const dropFileButton = element('drop-file');
+const FILE_TEXT = {
+  applied: 'ファイルが変わると、自動で反映します。',
+  unchanged: 'ファイルが変わると、自動で反映します。',
+  rejected: '反映していません。今の状態を続け、ファイルの確認も続けます。',
+  permission: '読み取りの許可が切れています。「読み取りを許可」を押すと、確認を再開します。',
+};
+
+let fileHandle = null;
+
+function showFile() {
+  const applied = JSON.parse(localStorage.getItem('appliedFile'));
+  element('file-name').textContent = fileHandle ? `使っているファイル: ${fileHandle.name}` : 'ファイルを選んでいません。';
+  let appliedText = '';
+  if (fileHandle) {
+    const date = applied && new Date(applied.at);
+    appliedText = `最後に反映: ${date ? `${date.getMonth() + 1}月${date.getDate()}日 ${clockText(applied.at)}` : 'まだ'}`;
+  }
+  element('file-applied').textContent = appliedText;
+  dropFileButton.hidden = !fileHandle;
+}
+
+function showFileStatus(status, problems = []) {
+  element('file-status').textContent = FILE_TEXT[status] ?? '';
+  listProblems(element('file-problems'), problems);
+  allowFileButton.hidden = status !== 'permission';
+}
+
+function applyFile(text, version) {
+  localStorage.setItem('appliedFile', JSON.stringify({ ...version, at: Date.now() }));
+  localStorage.setItem('planText', text);
+  planText.value = text;
+  draftEdited = false;
+  showDraft();
+  showFile();
+}
+
+function useFile(handle) {
+  fileHandle = handle;
+  worker.postMessage({ type: 'file', handle, applied: JSON.parse(localStorage.getItem('appliedFile')) });
+  showFile();
+  showFileStatus(null);
+}
+
+chooseFileButton.onclick = async () => {
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({
+      types: [{ description: '予定ファイル', accept: { 'text/plain': ['.txt'] } }],
+      excludeAcceptAllOption: true,
+    });
+  } catch (error) {
+    // 選ばずに閉じたときは、今のファイルを使い続ける。
+    if (error.name !== 'AbortError') element('file-message').textContent = 'ファイルを選べませんでした。もう一度押してください。';
+    return;
+  }
+  element('file-message').textContent = '';
+  askNotification();
+  localStorage.removeItem('appliedFile');
+  useFile(handle);
+  await saveHandle(handle).catch(() => {
+    element('file-message').textContent = 'ファイルの選択を保存できませんでした。ページを開き直したら、選び直してください。';
+  });
+};
+
+allowFileButton.onclick = async () => {
+  const permission = await fileHandle.requestPermission({ mode: 'read' }).catch(() => 'denied');
+  element('file-message').textContent = permission === 'granted'
+    ? '' : '許可されませんでした。もう一度押すか、ファイルを選び直してください。';
+  worker.postMessage({ type: 'check-file' });
+};
+
+dropFileButton.onclick = async () => {
+  localStorage.removeItem('appliedFile');
+  useFile(null);
+  element('file-message').textContent = '';
+  await deleteHandle().catch(() => {
+    element('file-message').textContent = 'ファイルの選択を消せませんでした。ページを開き直すと、また使います。';
+  });
+};
+
+async function startFile() {
+  if (!('showOpenFilePicker' in window)) {
+    element('file-name').textContent = 'このブラウザでは予定ファイルを使えません。上の欄への貼り付けは使えます。';
+    return;
+  }
+  const handle = await loadHandle().catch(() => null);
+  if (handle) useFile(handle);
+  else showFile();
+  chooseFileButton.disabled = false;
+}
+startFile();
 
 /* ---- ポモドーロの分数 ---- */
 
@@ -175,7 +277,11 @@ worker.onmessage = ({ data }) => {
   if (data.type === 'state') showState(data.state, data.current);
   else if (data.type === 'monitor') showMonitor(data.status, data.detail);
   else if (data.type === 'notice') notify(data.title, data.body);
-  else if (data.type === 'stats') {
+  else if (data.type === 'file-applied') {
+    if (fileHandle) applyFile(data.text, data.version);
+  } else if (data.type === 'file-status') {
+    if (fileHandle) showFileStatus(data.status, data.problems);
+  } else if (data.type === 'stats') {
     element('sent').textContent = `${data.sent}枚`;
     element('max-gap').textContent = `${(data.maxGapMs / 1000).toFixed(2)}秒`;
   }

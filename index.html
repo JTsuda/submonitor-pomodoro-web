@@ -28,13 +28,14 @@ textarea{display:block;width:100%;min-height:8.5em;padding:8px 12px;resize:verti
 section{width:100%;display:grid;gap:10px}
 h2{font-size:16px}
 .message{font-size:14px}
+.message{overflow-wrap:anywhere}
 .message:empty,ul:empty{display:none}
 ul{list-style:none;padding:0;font-size:14px}
 .entries li{display:grid;grid-template-columns:8.5em 2.5em 1fr;gap:8px;padding:3px 8px;border-radius:6px;overflow-wrap:anywhere}
 .entries li>*{min-width:0}
 .entries li>:first-child{white-space:nowrap}
 .entries [aria-current]{background:#1c1f24;color:#fff;font-weight:700}
-#plan-errors{color:#a01708}
+.problems{color:#a01708}
 details{width:100%;font-size:14px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:6px}
 dd{margin:0;overflow-wrap:anywhere}
@@ -65,13 +66,26 @@ dd{margin:0;overflow-wrap:anywhere}
   <section aria-labelledby="plan-title">
     <h2 id="plan-title"><label for="plan-text">予定</label></h2>
     <textarea id="plan-text" autocomplete="off" spellcheck="false" placeholder="10:00-10:50 資料作成&#10;10:50-11:00 休憩&#10;50分 メール返信&#10;10分 休憩 コーヒー"></textarea>
-    <ul id="plan-errors" role="status"></ul>
+    <ul id="plan-errors" class="problems" role="status"></ul>
     <ul id="draft-entries" class="entries" aria-label="読み取り結果"></ul>
     <div class="buttons">
       <button id="confirm-plan" disabled>この予定にする</button>
       <button id="copy-prompt">AIへの頼み方をコピー</button>
     </div>
     <p id="copy-status" class="message" role="status"></p>
+  </section>
+  <section aria-labelledby="file-title">
+    <h2 id="file-title">予定ファイル</h2>
+    <p id="file-name" class="message"></p>
+    <p id="file-applied" class="message"></p>
+    <p id="file-status" class="message" role="status"></p>
+    <ul id="file-problems" class="problems" role="status"></ul>
+    <div class="buttons">
+      <button id="allow-file" class="primary" hidden>読み取りを許可</button>
+      <button id="choose-file" disabled>予定ファイルを選ぶ</button>
+      <button id="drop-file" hidden>ファイルを使うのをやめる</button>
+    </div>
+    <p id="file-message" class="message" role="status"></p>
   </section>
   <fieldset id="theme" disabled>
     <legend>配色</legend>
