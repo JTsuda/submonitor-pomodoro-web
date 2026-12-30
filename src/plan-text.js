@@ -80,12 +80,13 @@ function read(text, now, firstDay) {
 /**
  * 予定の文を { entries, errors } にする。entriesは { kind, name, start, end }（ミリ秒）。
  * errorsは { line, reason }。lineは1から数える。予定全体の間違いではnull。
+ * 日付と先頭の長さだけの行はwrittenAt（書かれた時刻）から、全部過ぎているかはnowから決める。
  */
-export function parsePlan(text, now) {
-  let result = read(text, now, 0);
-  if (result.entries.length > 0 && result.entries[0].start > now) {
-    const yesterday = read(text, now, -1);
-    if (yesterday.entries[0].start <= now && now < yesterday.entries.at(-1).end) result = yesterday;
+export function parsePlan(text, writtenAt, now = writtenAt) {
+  let result = read(text, writtenAt, 0);
+  if (result.entries.length > 0 && result.entries[0].start > writtenAt) {
+    const yesterday = read(text, writtenAt, -1);
+    if (yesterday.entries[0].start <= writtenAt && writtenAt < yesterday.entries.at(-1).end) result = yesterday;
   }
   const { entries, errors } = result;
   if (errors.length === 0 && entries.length > 0 && entries.at(-1).end <= now) {

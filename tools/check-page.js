@@ -1,6 +1,7 @@
 // ページをChromeで開き、ボタンを順に押して確かめる: npm run check:page
-// 一部だけなら、plain、broken、theme、monitor、planから選ぶ: npm run check:page -- plan
-// monitorとplanは、時計とUSB機器だけを偽物にする。H.264の変換は、どれも本物を使う。
+// 一部だけなら、plain、broken、theme、monitor、plan、fileから選ぶ: npm run check:page -- plan
+// monitor、plan、fileは、時計とUSB機器だけを偽物にする。fileは、ファイルの選択と許可も偽物で、中身はOPFSの本物。
+// H.264の変換は、どれも本物を使う。
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { ROOT, launch, serve } from './browser.js';
@@ -314,6 +315,157 @@ async function checkPlan() {
   server.close();
 }
 
+async function checkFile() {
+  const files = {};
+  const setWorker = (permission) => {
+    files['/src/worker.js'] = `import '/testing/first-permission.js'; import '/testing/worker-fakes.js'; import '/src/worker.js?real';`;
+    files['/testing/first-permission.js'] = `globalThis.firstFilePermission = '${permission}';`;
+  };
+  setWorker('granted');
+  const server = await serve(files);
+  const { page, errors, click, expectText, done } = await open(server, () => {
+    window.fakes = new BroadcastChannel('fakes');
+    window.pickerOptions = [];
+    window.showOpenFilePicker = async (options) => {
+      window.pickerOptions.push(options);
+      if (window.cancelPicker) throw new DOMException('', 'AbortError');
+      return [await (await navigator.storage.getDirectory()).getFileHandle('plan.txt')];
+    };
+    FileSystemHandle.prototype.requestPermission = async ({ mode }) => {
+      window.requestedMode = mode;
+      const permission = window.nextPermission ?? 'granted';
+      window.fakes.postMessage({ do: 'permit', permission });
+      return permission;
+    };
+  });
+  const write = (text) => page.evaluate(async (t) => {
+    const root = await navigator.storage.getDirectory();
+    const stream = await (await root.getFileHandle('plan.txt', { create: true })).createWritable();
+    await stream.write(t);
+    await stream.close();
+  }, text);
+  const running = () => page.textContent('#running-entries');
+  const expectIdle = async () => {
+    await page.waitForSelector('#toggle:visible');
+    await expectText('toggle', '開始');
+  };
+  const waitForChecks = () => page.waitForTimeout(3500); // 確認は3秒ごと
+
+  await expectIdle();
+  await expectText('file-name', '選んでいません');
+  assert.ok(await page.isHidden('#drop-file'));
+  await write('50分 作業\n10分 休憩');
+  await page.evaluate(() => { window.cancelPicker = true; });
+  await click('choose-file');
+  await expectText('file-name', '選んでいません');
+  await page.evaluate(() => { window.cancelPicker = false; });
+  assert.equal(await page.evaluate(() => window.permissionRequests), 0);
+  await click('toggle'); // ポモドーロの途中から切り替える
+  await expectText('toggle', '一時停止');
+  await click('choose-file');
+  await expectText('running-entries', '作業');
+  await expectText('file-name', 'plan.txt');
+  await expectText('file-applied', '月');
+  await expectText('file-status', '自動で反映します');
+  assert.equal(await page.inputValue('#plan-text'), '50分 作業\n10分 休憩');
+  assert.equal(await page.evaluate(() => window.permissionRequests), 1);
+  assert.deepEqual(await page.evaluate(() => window.pickerOptions.at(-1).types[0].accept), { 'text/plain': ['.txt'] });
+  ok('ファイル: 選ぶとその場で反映し、入力欄も入れ替える。選ばずに閉じても何も変わらない');
+
+  await click('extend');
+  await page.waitForFunction(() => {
+    const [{ start, end }] = JSON.parse(localStorage.getItem('plan'));
+    return end - start === 55 * 60_000;
+  });
+  const extended = await running();
+  await waitForChecks();
+  assert.equal(await running(), extended);
+  await page.reload();
+  await expectText('running-entries', '作業');
+  await expectText('file-name', 'plan.txt');
+  await expectText('file-status', '自動で反映します');
+  await waitForChecks();
+  assert.equal(await running(), extended);
+  await write('30分 会議');
+  await expectText('running-entries', '会議');
+  assert.equal(await page.inputValue('#plan-text'), '30分 会議');
+  ok('ファイル: 開き直しても+5分を残し、変わったら自動で反映する');
+
+  await write('30分 打ち合わせ\n0分 休憩');
+  await expectText('file-problems', '2行目: 長さが0です');
+  await expectText('file-status', '反映していません');
+  assert.match(await running(), /会議/);
+  assert.equal(await page.inputValue('#plan-text'), '30分 会議');
+  await page.screenshot({ path: join(ROOT, 'test-results/file-error.png'), fullPage: true });
+  await write('');
+  await expectText('file-problems', '予定が書かれていません');
+  await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry('plan.txt'));
+  await expectText('file-problems', '見つかりません');
+  assert.match(await running(), /会議/);
+  await write('30分 打ち合わせ');
+  await expectText('running-entries', '打ち合わせ');
+  await expectText('file-status', '自動で反映します');
+  assert.equal(await page.textContent('#file-problems'), '');
+  ok('ファイル: 間違い、空、消えたときは今の予定を続けて理由を出し、直ったら反映する');
+
+  await click('stop');
+  await expectIdle();
+  await waitForChecks();
+  await expectIdle();
+  ok('ファイル: 停止した後、変わっていないファイルを反映しない');
+
+  await write('30分 執筆');
+  await expectText('running-entries', '執筆');
+  setWorker('prompt');
+  await page.reload();
+  await page.waitForSelector('#allow-file:visible');
+  await expectText('file-status', '許可が切れています');
+  await expectText('running-entries', '執筆');
+  await write('30分 校正');
+  await waitForChecks();
+  assert.match(await running(), /執筆/);
+  await page.screenshot({ path: join(ROOT, 'test-results/file-permission.png'), fullPage: true });
+  await page.evaluate(() => { window.nextPermission = 'denied'; });
+  const top = async (id) => (await page.locator(`#${id}`).boundingBox()).y;
+  assert.ok(await top('allow-file') < await top('extend'), '許可のボタンが、予定のボタンより下にある');
+  await click('allow-file');
+  await expectText('allow-message', '許可されませんでした');
+  assert.ok(await page.isVisible('#allow-file'));
+  await page.evaluate(() => { window.nextPermission = 'granted'; });
+  await click('allow-file');
+  await expectText('running-entries', '校正');
+  await page.waitForSelector('#allow-file', { state: 'hidden' });
+  assert.equal(await page.textContent('#allow-message'), '');
+  assert.equal(await page.evaluate(() => window.requestedMode), 'read');
+  ok('ファイル: 許可が切れても予定を続け、許可すると変更を反映する');
+
+  await click('drop-file');
+  await expectText('file-name', '選んでいません');
+  assert.ok(await page.isHidden('#drop-file'));
+  await write('30分 推敲');
+  await waitForChecks();
+  assert.match(await running(), /校正/);
+  await page.reload();
+  await expectText('running-entries', '校正');
+  await page.waitForSelector('#choose-file:enabled');
+  await expectText('file-name', '選んでいません');
+  assert.deepEqual(errors, []);
+  ok('ファイル: 使うのをやめても予定は続き、開き直しても使わない。コンソールのエラーなし');
+  await done();
+
+  const old = await open(server, () => { delete window.showOpenFilePicker; });
+  await old.expectText('file-name', 'このブラウザでは予定ファイルを使えません');
+  assert.ok(await old.page.isDisabled('#choose-file'));
+  await old.expectText('toggle', '開始');
+  await old.page.fill('#plan-text', '30分 作業');
+  await old.click('confirm-plan');
+  await old.expectText('running-entries', '作業');
+  assert.deepEqual(old.errors, []);
+  ok('ファイル: 選ぶ機能がないブラウザでは文で伝え、貼り付けは使える');
+  await old.done();
+  server.close();
+}
+
 /** 最後のfeedからsdatを、cvrpからavcCを取り出し、ブラウザの復号器で絵に戻す。 */
 function decodeLast(page, packets) {
   const find = (packet, name) => {
@@ -353,7 +505,7 @@ function decodeLast(page, packets) {
 }
 
 try {
-  const checks = { plain: checkPlainPage, broken: checkBrokenFiles, theme: checkTheme, monitor: checkWithFakes, plan: checkPlan };
+  const checks = { plain: checkPlainPage, broken: checkBrokenFiles, theme: checkTheme, monitor: checkWithFakes, plan: checkPlan, file: checkFile };
   const names = process.argv.slice(2);
   for (const name of names.length > 0 ? names : Object.keys(checks)) await checks[name]();
 } finally {

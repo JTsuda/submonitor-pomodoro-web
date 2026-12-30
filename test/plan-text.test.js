@@ -104,6 +104,12 @@ test('全部の区間が過ぎていれば確定できない。1つでも残っ�
   assert.equal(read(EXAMPLE, at(28, 11, 59)).length, 4);
 });
 
+test('書かれた時刻と今が違えば、日付と始まりは書かれた時刻、過ぎたかは今で決める', () => {
+  const { entries, errors } = parsePlan('50分 作業', at(28, 9, 0), at(28, 9, 49));
+  assert.deepEqual([entries[0].start, errors], [at(28, 9, 0), []]);
+  assert.match(parsePlan('50分 作業', at(28, 9, 0), at(28, 9, 50)).errors[0].reason, /過ぎて/);
+});
+
 test('AIへの頼み方: 日時、8文字以内、読める例が入る', () => {
   const text = promptForAi(at(28, 9, 5));
   assert.match(text, /2026年12月28日\(月\) 09:05/);
