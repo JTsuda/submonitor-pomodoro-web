@@ -426,14 +426,16 @@ async function checkFile() {
   assert.match(await running(), /執筆/);
   await page.screenshot({ path: join(ROOT, 'test-results/file-permission.png'), fullPage: true });
   await page.evaluate(() => { window.nextPermission = 'denied'; });
+  const top = async (id) => (await page.locator(`#${id}`).boundingBox()).y;
+  assert.ok(await top('allow-file') < await top('extend'), '許可のボタンが、予定のボタンより下にある');
   await click('allow-file');
-  await expectText('file-message', '許可されませんでした');
+  await expectText('allow-message', '許可されませんでした');
   assert.ok(await page.isVisible('#allow-file'));
   await page.evaluate(() => { window.nextPermission = 'granted'; });
   await click('allow-file');
   await expectText('running-entries', '校正');
   await page.waitForSelector('#allow-file', { state: 'hidden' });
-  assert.equal(await page.textContent('#file-message'), '');
+  assert.equal(await page.textContent('#allow-message'), '');
   assert.equal(await page.evaluate(() => window.requestedMode), 'read');
   ok('ファイル: 許可が切れても予定を続け、許可すると変更を反映する');
 

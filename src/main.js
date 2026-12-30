@@ -145,7 +145,7 @@ const FILE_TEXT = {
   applied: 'ファイルが変わると、自動で反映します。',
   unchanged: 'ファイルが変わると、自動で反映します。',
   rejected: '反映していません。今の状態を続け、ファイルの確認も続けます。',
-  permission: '読み取りの許可が切れています。「読み取りを許可」を押すと、確認を再開します。',
+  permission: '読み取りの許可が切れています。ページの上のほうにある「読み取りを許可」を押すと、確認を再開します。',
 };
 
 let fileHandle = null;
@@ -165,7 +165,8 @@ function showFile() {
 function showFileStatus(status, problems = []) {
   element('file-status').textContent = FILE_TEXT[status] ?? '';
   listProblems(element('file-problems'), problems);
-  allowFileButton.hidden = status !== 'permission';
+  // 予定は保存した分だけで動き続け、許可が切れたことに気づきにくいので、ページの上のほうに出す。
+  element('file-permission').hidden = status !== 'permission';
 }
 
 function applyFile(text, version) {
@@ -207,7 +208,7 @@ chooseFileButton.onclick = async () => {
 
 allowFileButton.onclick = async () => {
   const permission = await fileHandle.requestPermission({ mode: 'read' }).catch(() => 'denied');
-  element('file-message').textContent = permission === 'granted'
+  element('allow-message').textContent = permission === 'granted'
     ? '' : '許可されませんでした。もう一度押すか、ファイルを選び直してください。';
   worker.postMessage({ type: 'check-file' });
 };

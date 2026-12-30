@@ -36,6 +36,7 @@ ul{list-style:none;padding:0;font-size:14px}
 .entries li>:first-child{white-space:nowrap}
 .entries [aria-current]{background:#1c1f24;color:#fff;font-weight:700}
 .problems{color:#a01708}
+#file-permission{width:100%;display:grid;gap:10px;justify-items:center;padding:14px 16px;border:2px solid #8a6500;border-radius:8px;background:#fff3b8;font-size:14px}
 details{width:100%;font-size:14px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;margin-top:6px}
 dd{margin:0;overflow-wrap:anywhere}
@@ -45,6 +46,11 @@ dd{margin:0;overflow-wrap:anywhere}
 <main>
   <h1>時計とポモドーロ</h1>
   <canvas id="screen" width="240" height="296" role="img" aria-label="モニターに送る画面"></canvas>
+  <div id="file-permission" role="alert" hidden>
+    <p>予定ファイルを読む許可が切れています。許可するまで、ファイルを書き換えても反映しません。</p>
+    <button id="allow-file" class="primary">読み取りを許可</button>
+    <p id="allow-message" class="message"></p>
+  </div>
   <div class="buttons">
     <button id="toggle" class="primary" disabled>開始</button>
     <button id="extend" class="primary" hidden>+5分</button>
@@ -81,7 +87,6 @@ dd{margin:0;overflow-wrap:anywhere}
     <p id="file-status" class="message" role="status"></p>
     <ul id="file-problems" class="problems" role="status"></ul>
     <div class="buttons">
-      <button id="allow-file" class="primary" hidden>読み取りを許可</button>
       <button id="choose-file" disabled>予定ファイルを選ぶ</button>
       <button id="drop-file" hidden>ファイルを使うのをやめる</button>
     </div>
