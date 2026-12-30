@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(gh api */merge*)",
+      "Bash(gh api *mergePullRequest*)",
+      "Bash(gh api *PullRequestAutoMerge*)",
+      "Bash(git push * main)",
+      "Bash(git push *:main)",
+      "Bash(git push *refs/heads/main*)",
+      "PowerShell(gh pr merge *)",
+      "PowerShell(gh api */merge*)",
+      "PowerShell(gh api *mergePullRequest*)",
+      "PowerShell(gh api *PullRequestAutoMerge*)",
+      "PowerShell(git push * main)",
+      "PowerShell(git push *:main)",
+      "PowerShell(git push *refs/heads/main*)",
+      "mcp__github__merge_pull_request",
+      "mcp__github__enable_pr_auto_merge"
+    ],
+    "ask": [
+      "Bash(gh api *rulesets*)",
+      "Bash(gh repo edit *)",
+      "PowerShell(gh api *rulesets*)",
+      "PowerShell(gh repo edit *)"
+    ]
+  }
+}
