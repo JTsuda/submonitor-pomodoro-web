@@ -6,6 +6,8 @@
 
 予定は、作業名の表示、隠したタブでの切り替え、60分の外周、終了の通知を実機で確かめた。予定ファイルは、書き換えの反映（タブを隠したのは5分弱まで）、Chromeを開き直した後の続き、許可し直した後の反映を確かめた。ポモドーロの分数の変更と、5分を超えて隠したタブでの予定ファイルの反映は、実機ではまだ確かめていない。
 
+ここまでの確認はWindows 11のChromeで行った。Pixel 8aのChromeでも、USBでつないだモニターに時計が映った。スマホで確かめたのは、この表示だけ。
+
 - 画面の仕様: [screen.md](docs/screen.md)
 - 通信の仕様: [monitor-usb.md](docs/monitor-usb.md)
 - 予定ファイルの書き方: [plan-file.md](docs/plan-file.md)
@@ -147,7 +149,7 @@ Chromeでページを開き、USBでつないだサブモニターに時計と�
 
 ## 公開
 
-<https://jtsuda.github.io/submonitor-pomodoro-web/> に、GitHub Pagesで公開している。公開したページが実機に映るかは、まだ確かめていない。
+<https://jtsuda.github.io/submonitor-pomodoro-web/> に、GitHub Pagesで公開している。公開したページから実機に映ることは、Pixel 8aのChromeで確かめた。WindowsのChromeでは、公開したページからはまだ確かめていない。
 
 `main` に入れただけでは更新されない。更新するときは、「Actions」の「公開」（[pages.yml](.github/workflows/pages.yml)）を `main` で実行する。公開するファイルは `index.html`、`src/`、`fonts/` に限る。
 
