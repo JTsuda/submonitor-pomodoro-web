@@ -148,7 +148,7 @@ Chromeでページを開き、USBでつないだサブモニターに時計と�
 まだ公開していない。GitHub Pagesに置くためのワークフロー [pages.yml](.github/workflows/pages.yml) は用意してある。手動で動かしたときだけ公開し、公開するファイルは `index.html`、`src/`、`fonts/` に限る。
 
 1. リポジトリを公開にする。GitHub Freeでは、非公開のままだとPagesを使えない。公開すると、`docs/`、過去のコミット、PRも誰でも読めるようになる。
-2. `main` への強制プッシュと削除を、GitHubのルールセットで禁止する。非公開のままのGitHub Freeでは設定できない。
+2. [review.md](docs/review.md) の手順で、`main` を守るルールを入れる。非公開のままのGitHub Freeでは設定できない。
 3. GitHubの「Settings」→「Pages」で、「Source」を「GitHub Actions」にする。
 4. 「Actions」の「公開」を `main` で実行する。
 5. 公開したURLをWindows 11のChromeで開き、実機に映るか確かめる。
