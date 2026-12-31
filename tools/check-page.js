@@ -34,7 +34,10 @@ async function open(server, setup) {
   const expectText = (id, text) => page.waitForFunction(
     ([i, t]) => document.getElementById(i).textContent.includes(t), [id, text], { timeout: 10_000 },
   ).catch(async () => assert.fail(`#${id} が「${text}」にならない: ${await page.textContent(`#${id}`)}`));
-  return { page, errors, click, expectText, done: () => context.close() };
+  const expectValue = (id, value) => page.waitForFunction(
+    ([i, v]) => document.getElementById(i).value === v, [id, value], { timeout: 10_000 },
+  ).catch(async () => assert.fail(`#${id} の値が「${value}」にならない: ${await page.inputValue(`#${id}`)}`));
+  return { page, errors, click, expectText, expectValue, done: () => context.close() };
 }
 const ok = (text) => console.log(`ok  ${text}`);
 
@@ -323,7 +326,7 @@ async function checkFile() {
   };
   setWorker('granted');
   const server = await serve(files);
-  const { page, errors, click, expectText, done } = await open(server, () => {
+  const { page, errors, click, expectText, expectValue, done } = await open(server, () => {
     window.fakes = new BroadcastChannel('fakes');
     window.pickerOptions = [];
     window.showOpenFilePicker = async (options) => {
@@ -388,7 +391,7 @@ async function checkFile() {
   assert.equal(await running(), extended);
   await write('30分 会議');
   await expectText('running-entries', '会議');
-  assert.equal(await page.inputValue('#plan-text'), '30分 会議');
+  await expectValue('plan-text', '30分 会議'); // 予定の一覧とは別のメッセージで、後から変わる
   ok('ファイル: 開き直しても+5分を残し、変わったら自動で反映する');
 
   await write('30分 打ち合わせ\n0分 休憩');
